@@ -1,4 +1,4 @@
-name: Generate Ninja Contribution Grid
+name: Generate Pixel Tea Contribution Cup
 
 on:
   schedule:
@@ -25,8 +25,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Generate ninja contribution grid SVGs
-        run: node scripts/generate-ninja-grid.mjs
+      - name: Generate pixel tea cup SVGs
+        run: node scripts/generate-tea-cup.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}

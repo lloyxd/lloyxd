@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" role="img" aria-label="Pixel green tea cup icon">
+  <!-- Steam -->
+  <rect x="5" y="1" width="1" height="2" fill="#94c45a" opacity="0.75"/>
+  <rect x="8" y="0" width="1" height="2" fill="#94c45a" opacity="0.6"/>
+  <!-- Small leaf behind cup -->
+  <rect x="1" y="5" width="2" height="1" fill="#3e6b27"/>
+  <rect x="0" y="6" width="3" height="2" fill="#568c32"/>
+  <rect x="1" y="7" width="1" height="1" fill="#94c45a"/>
+  <rect x="1" y="8" width="2" height="1" fill="#2d4c1e"/>
+  <!-- Cup rim -->
+  <rect x="3" y="4" width="9" height="1" fill="#ffffff"/>
+  <!-- Tea surface -->
+  <rect x="4" y="5" width="7" height="1" fill="#e6ecc2"/>
+  <!-- Cup body (white ceramic) -->
+  <rect x="3" y="5" width="1" height="6" fill="#e5e0d5"/>
+  <rect x="11" y="5" width="1" height="6" fill="#cfc8ba"/>
+  <!-- Green tea visible inside -->
+  <rect x="4" y="6" width="7" height="2" fill="#c7d88a"/>
+  <rect x="4" y="8" width="7" height="3" fill="#8fb550"/>
+  <rect x="5" y="6" width="1" height="4" fill="#eef4d2" opacity="0.65"/>
+  <!-- Cup base -->
+  <rect x="4" y="11" width="7" height="1" fill="#dfd9ce"/>
+  <rect x="5" y="12" width="5" height="1" fill="#bfb7a8"/>
+  <!-- Handle -->
+  <rect x="12" y="6" width="2" height="1" fill="#f4f1ea"/>
+  <rect x="13" y="7" width="1" height="2" fill="#dfd9ce"/>
+  <rect x="12" y="9" width="2" height="1" fill="#cfc8ba"/>
+  <!-- Saucer -->
+  <rect x="2" y="13" width="11" height="1" fill="#568c32" opacity="0.45"/>
+</svg>
