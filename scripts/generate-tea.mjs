@@ -987,25 +987,21 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, floatingLeaf, frameI
  * torque, and direct-hit submersion + buoyant pop-back-up for the floating leaf!
  */
 function buildTimeline(stats) {
-  const todaySeed = new Date().toISOString().slice(0, 10);
-  const rng = makeSeededRng(`${USERNAME}-${todaySeed}-${stats.totalContributions}`);
+  const rng = process.env.SEED ? makeSeededRng(process.env.SEED) : () => Math.random();
   const { fillLevel, rTea } = computeCupFill(stats);
 
-  // Two distinct organic drop intervals between 30s and 54s (always <= 60s)
-  const gap1Sec = 30 + Math.floor(rng() * 24);
-  let gap2Sec = 30 + Math.floor(rng() * 24);
-  if (Math.abs(gap2Sec - gap1Sec) < 5) {
-    gap2Sec = gap1Sec > 42 ? gap1Sec - 10 : gap1Sec + 10;
-  }
+  // Two distinct random drop intervals between 30s and 55s (always <= 60s)
+  const gap1Sec = 30 + Math.floor(rng() * 26);
+  const gap2Sec = 30 + Math.floor(rng() * 26);
 
-  const DROP_FRAMES = 44; // 44 * 70ms = 3.08s — plenty of room for sink + pop-up + ripples!
+  const DROP_FRAMES = 44; // 44 * 70ms = 3.08s
   const DROP_DELAY_CS = 7;
   const CALM_DELAY_CS = 60;
 
-  const leadInSec = 3.0;
+  const leadInSec = 2.0 + rng() * 4.0;
   const dropDurSec = (DROP_FRAMES * DROP_DELAY_CS) / 100;
   const calm1Sec = Math.max(25, gap1Sec - dropDurSec);
-  const calm2Sec = Math.max(25, gap2Sec - dropDurSec - leadInSec);
+  const calm2Sec = Math.max(22, gap2Sec - dropDurSec - leadInSec);
 
   const events = [];
   let cursorSec = 0;
@@ -1024,72 +1020,91 @@ function buildTimeline(stats) {
     }
   };
 
-  const pushDropSegment = (dropId, directHit) => {
+  const pushDropSegment = (dropId, ix, iy) => {
     for (let i = 0; i < DROP_FRAMES; i++) {
       const p = i / (DROP_FRAMES - 1);
       const swayEnvelope = Math.sin(p * Math.PI);
       events.push({
         tSec: cursorSec,
         delayCs: DROP_DELAY_CS,
-        drop: { id: dropId, phase: p, ix: CX, iy: CY, directHit },
+        drop: { id: dropId, phase: p, ix, iy },
         leafSwayAmp: 0.02 * swayEnvelope,
       });
       cursorSec += DROP_DELAY_CS / 100;
     }
   };
 
+  // Pick truly random drop landing spots inside the tea surface
+  const pickRandomDropSpot = () => {
+    const maxDropR = Math.max(1, rTea - 4.5);
+    const a = rng() * Math.PI * 2;
+    const rad = maxDropR * Math.pow(rng(), 0.65);
+    return {
+      ix: Math.round(CX + Math.cos(a) * rad),
+      iy: Math.round(CY + Math.sin(a) * rad),
+    };
+  };
+
+  const drop1Spot = pickRandomDropSpot();
+  const drop2Spot = pickRandomDropSpot();
+
   pushCalmSegment(leadInSec);
-  pushDropSegment(1, false); // Drop 1: hits nearby -> ripples push, spin & bob the floating leaf
+  pushDropSegment(1, drop1Spot.ix, drop1Spot.iy);
   pushCalmSegment(calm1Sec);
-  pushDropSegment(2, true); // Drop 2: hits directly on the leaf -> sinks underwater & pops back up!
+  pushDropSegment(2, drop2Spot.ix, drop2Spot.iy);
   pushCalmSegment(calm2Sec);
 
   const actualTotalSec = cursorSec;
   const tau = Math.PI * 2;
-  const orbitR = Math.max(4, Math.min(rTea - 6.5, rTea * 0.42));
+  const maxWanderR = Math.max(3, rTea - 6.5);
 
-  // Periodic calm target trajectory for the floating leaf (1 full serene orbit per loop)
-  const calmTarget = (tSec) => {
-    const a = (tSec / actualTotalSec) * tau + 0.55;
+  // Random organic wandering current (seamless periodic multi-harmonic drift inside the cup)
+  const driftDir = rng() < 0.5 ? 1 : -1;
+  const wx1 = 0.42 + rng() * 0.25;
+  const wx2 = 0.16 + rng() * 0.22;
+  const wx3 = 0.06 + rng() * 0.12;
+  const wy1 = 0.42 + rng() * 0.25;
+  const wy2 = 0.16 + rng() * 0.22;
+  const wy3 = 0.06 + rng() * 0.12;
+  const px1 = rng() * tau;
+  const px2 = rng() * tau;
+  const px3 = rng() * tau;
+  const py1 = px1 + (rng() < 0.5 ? 1 : -1) * (0.9 + rng() * 1.1);
+  const py2 = rng() * tau;
+  const py3 = rng() * tau;
+  const yawOffset = rng() * tau;
+  const yawAmp = 0.35 + rng() * 0.45;
+  const yawPhase = rng() * tau;
+
+  const calmPos = (tSec) => {
+    const u = (tSec / actualTotalSec) * tau * driftDir;
+    const rawX =
+      wx1 * Math.cos(u + px1) +
+      wx2 * Math.cos(2 * u + px2) +
+      wx3 * Math.cos(3 * u + px3);
+    const rawY =
+      wy1 * Math.sin(u + py1) +
+      wy2 * Math.sin(2 * u + py2) +
+      wy3 * Math.sin(3 * u + py3);
+    const norm = Math.hypot(rawX, rawY);
+    const clampScale = norm > 1 ? 1 / norm : 1;
     return {
-      x: CX + Math.cos(a) * orbitR,
-      y: CY + Math.sin(a) * orbitR,
-      theta: a + Math.PI * 0.35 + Math.sin(a * 2) * 0.18,
+      x: CX + rawX * clampScale * maxWanderR,
+      y: CY + rawY * clampScale * maxWanderR,
     };
   };
 
-  // Pre-calculate exact drop landing coordinates relative to the leaf's calm position at each drop!
-  const dropTargets = new Map();
-  for (const ev of events) {
-    if (!ev.drop || dropTargets.has(ev.drop.id)) continue;
-    // Find timestamp of impact for this drop
-    const impactSec = ev.tSec + DROP_IMPACT * dropDurSec;
-    const target = calmTarget(impactSec);
-    if (ev.drop.directHit) {
-      // Direct hit right onto the center of the leaf!
-      dropTargets.set(ev.drop.id, {
-        ix: Math.round(target.x),
-        iy: Math.round(target.y),
-      });
-    } else {
-      // Nearby splash ~9–11px away (on the opposite side of cup center) so ripples visibly wash across & push the leaf!
-      const dirX = CX - target.x;
-      const dirY = CY - target.y;
-      const mag = Math.max(1, Math.hypot(dirX, dirY));
-      const offsetDist = Math.min(10.5, rTea * 0.45);
-      dropTargets.set(ev.drop.id, {
-        ix: Math.round(target.x + (dirX / mag) * offsetDist),
-        iy: Math.round(target.y + (dirY / mag) * offsetDist),
-      });
-    }
-  }
-  for (const ev of events) {
-    if (ev.drop) {
-      const tgt = dropTargets.get(ev.drop.id);
-      ev.drop.ix = tgt.ix;
-      ev.drop.iy = tgt.iy;
-    }
-  }
+  const calmTarget = (tSec) => {
+    const p0 = calmPos(tSec);
+    const p1 = calmPos(tSec + 0.25);
+    const heading = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+    const u = (tSec / actualTotalSec) * tau;
+    return {
+      x: p0.x,
+      y: p0.y,
+      theta: heading + yawOffset * 0.15 + Math.sin(u * 2 + yawPhase) * yawAmp,
+    };
+  };
 
   // Integrate floating-leaf physics forward across every frame with fine sub-stepping
   const init = calmTarget(0);
@@ -1121,8 +1136,8 @@ function buildTimeline(stats) {
       const simT = ev.tSec + (s / subSteps) * dtFrame;
       const tgt = calmTarget(simT);
 
-      // 1. Gentle restoring pull toward the calm circular tea current + water drag
-      const kPull = ev.drop ? 0.45 : 1.15; // softer during active drop so wave push carries cleanly!
+      // 1. Gentle restoring pull toward the calm random tea current + water drag
+      const kPull = ev.drop ? 0.45 : 1.15;
       const drag = 2.6;
       let ax = (tgt.x - phys.x) * kPull - phys.vx * drag;
       let ay = (tgt.y - phys.y) * kPull - phys.vy * drag;
@@ -1142,15 +1157,15 @@ function buildTimeline(stats) {
         const dist = Math.hypot(dVecX, dVecY);
 
         if (dp >= DROP_IMPACT) {
-          // Check for direct hit on the leaf right at impact!
+          // Pure physical check: did this random drop land directly on the leaf?
           if (!phys.directHitApplied.has(ev.drop.id)) {
             phys.directHitApplied.add(ev.drop.id);
-            if (ev.drop.directHit || dist < 4.5) {
+            if (dist <= 5.5) {
               // Direct drop hit: slap the leaf straight down beneath the tea!
               phys.vz -= 7.4;
-              phys.omega += 3.2;
-              phys.vx += (dVecX / Math.max(1, dist)) * 1.8 + 1.2;
-              phys.vy += (dVecY / Math.max(1, dist)) * 1.8 - 0.8;
+              phys.omega += (rng() < 0.5 ? 1 : -1) * (2.4 + rng() * 1.8);
+              phys.vx += (dVecX / Math.max(1, dist)) * 1.8 + (rng() - 0.5) * 2.2;
+              phys.vy += (dVecY / Math.max(1, dist)) * 1.8 + (rng() - 0.5) * 2.2;
               phys.submergedDeep = false;
             }
           }
