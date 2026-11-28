@@ -1,92 +1,56 @@
-<div align="center">
-  <img src="./assets/header.svg" alt="lloyxd — Ninjago minimalist banner" width="100%" />
-</div>
+<h1 align="center">
+  Hi! I'm Lloyd
+  <img src="./assets/ninja-icon.svg" alt="" width="28" align="absmiddle" />
+</h1>
+
+<p align="center">
+  <strong>Welcome to my GitHub profile!</strong>
+</p>
 
 <br />
 
 <div align="center">
-  <sub>
-    Building secure backend systems, automated CI/CD pipelines, and data-driven intelligence —<br />
-    guided by clarity, discipline, and a calm cup of tea.
-  </sub>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake.svg" />
+    <img alt="GitHub contribution grid snake animation" src="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake-dark.svg" />
+  </picture>
 </div>
 
 <br />
 
-<div align="center">
-  <img src="./assets/divider.svg" alt="" width="100%" />
-</div>
+<h2>
+  <img src="./assets/shuriken-icon.svg" alt="" width="22" align="absmiddle" />
+  Technologies
+</h2>
 
-### The Elements
+<p align="center">
+  <img src="https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
+  <img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python" />
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black" alt="JavaScript" />
+  <img src="https://img.shields.io/badge/Bash-4EAA25?style=for-the-badge&logo=gnubash&logoColor=white" alt="Bash" />
+  <img src="https://img.shields.io/badge/SQL-4479A1?style=for-the-badge&logo=postgresql&logoColor=white" alt="SQL" />
+</p>
 
-<table>
-  <tr>
-    <td width="170"><strong>Energy</strong><br /><sub>Core Languages</sub></td>
-    <td>
-      <img src="https://img.shields.io/badge/Java_17-0D1117?style=flat-square&logo=openjdk&logoColor=22C55E" alt="Java 17" />
-      <img src="https://img.shields.io/badge/Python-0D1117?style=flat-square&logo=python&logoColor=22C55E" alt="Python" />
-      <img src="https://img.shields.io/badge/JavaScript-0D1117?style=flat-square&logo=javascript&logoColor=22C55E" alt="JavaScript" />
-      <img src="https://img.shields.io/badge/Bash-0D1117?style=flat-square&logo=gnubash&logoColor=22C55E" alt="Bash" />
-      <img src="https://img.shields.io/badge/SQL-0D1117?style=flat-square&logo=postgresql&logoColor=22C55E" alt="SQL" />
-    </td>
-  </tr>
-  <tr>
-    <td><strong>Earth</strong><br /><sub>Backend &amp; Data</sub></td>
-    <td>
-      <img src="https://img.shields.io/badge/Spring_Boot-0D1117?style=flat-square&logo=springboot&logoColor=D4AF37" alt="Spring Boot" />
-      <img src="https://img.shields.io/badge/Spring_Security-0D1117?style=flat-square&logo=springsecurity&logoColor=D4AF37" alt="Spring Security" />
-      <img src="https://img.shields.io/badge/OAuth2-0D1117?style=flat-square&logo=auth0&logoColor=D4AF37" alt="OAuth2" />
-      <img src="https://img.shields.io/badge/Apache_Kafka-0D1117?style=flat-square&logo=apachekafka&logoColor=D4AF37" alt="Apache Kafka" />
-      <img src="https://img.shields.io/badge/PostgreSQL-0D1117?style=flat-square&logo=postgresql&logoColor=D4AF37" alt="PostgreSQL" />
-      <img src="https://img.shields.io/badge/Maven-0D1117?style=flat-square&logo=apachemaven&logoColor=D4AF37" alt="Maven" />
-    </td>
-  </tr>
-  <tr>
-    <td><strong>Lightning</strong><br /><sub>DevOps &amp; Systems</sub></td>
-    <td>
-      <img src="https://img.shields.io/badge/Azure_DevOps-0D1117?style=flat-square&logo=azuredevops&logoColor=38BDF8" alt="Azure DevOps" />
-      <img src="https://img.shields.io/badge/GitHub_Actions-0D1117?style=flat-square&logo=githubactions&logoColor=38BDF8" alt="GitHub Actions" />
-      <img src="https://img.shields.io/badge/Linux_/_WSL-0D1117?style=flat-square&logo=linux&logoColor=38BDF8" alt="Linux / WSL" />
-      <img src="https://img.shields.io/badge/Node.js-0D1117?style=flat-square&logo=nodedotjs&logoColor=38BDF8" alt="Node.js" />
-      <img src="https://img.shields.io/badge/Git-0D1117?style=flat-square&logo=git&logoColor=38BDF8" alt="Git" />
-    </td>
-  </tr>
-  <tr>
-    <td><strong>Ice</strong><br /><sub>AI &amp; Analytics</sub></td>
-    <td>
-      <img src="https://img.shields.io/badge/Scikit--Learn-0D1117?style=flat-square&logo=scikitlearn&logoColor=E2E8F0" alt="Scikit-Learn" />
-      <img src="https://img.shields.io/badge/Pandas-0D1117?style=flat-square&logo=pandas&logoColor=E2E8F0" alt="Pandas" />
-      <img src="https://img.shields.io/badge/NumPy-0D1117?style=flat-square&logo=numpy&logoColor=E2E8F0" alt="NumPy" />
-      <img src="https://img.shields.io/badge/Jupyter-0D1117?style=flat-square&logo=jupyter&logoColor=E2E8F0" alt="Jupyter" />
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src="https://img.shields.io/badge/Spring_Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot" />
+  <img src="https://img.shields.io/badge/Spring_Security-6DB33F?style=for-the-badge&logo=springsecurity&logoColor=white" alt="Spring Security" />
+  <img src="https://img.shields.io/badge/Apache_Kafka-231F20?style=for-the-badge&logo=apachekafka&logoColor=white" alt="Apache Kafka" />
+  <img src="https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Maven-C71A36?style=for-the-badge&logo=apachemaven&logoColor=white" alt="Maven" />
+</p>
 
-<br />
+<p align="center">
+  <img src="https://img.shields.io/badge/Azure_DevOps-0078D7?style=for-the-badge&logo=azuredevops&logoColor=white" alt="Azure DevOps" />
+  <img src="https://img.shields.io/badge/GitHub_Actions-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions" />
+  <img src="https://img.shields.io/badge/Git-F05032?style=for-the-badge&logo=git&logoColor=white" alt="Git" />
+  <img src="https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/Linux-FCC624?style=for-the-badge&logo=linux&logoColor=black" alt="Linux" />
+</p>
 
-### The Scrolls
-
-| Build | Focus | Stack |
-| :--- | :--- | :--- |
-| **TeaBank** | Secure banking API with modular Azure DevOps build &amp; security pipelines | `Java` `Spring Boot` `OAuth2` `Azure Pipelines` |
-| **DoomBreak** | Event-driven backend service with messaging &amp; media processing | `Java` `Spring Boot` `Kafka` `PostgreSQL` |
-| **TypeBreak** | Offline-first adaptive typing tutor PWA with client-side learning | `JavaScript` `Node.js` `IndexedDB` `PWA` |
-| **Spyware Forensics** | Unsupervised ML pipeline detecting obfuscated malware in RAM dumps | `Python` `PCA` `Isolation Forest` `Scikit-Learn` |
-| **EasyShellTools** | Interactive Linux shell toolkit for file, system &amp; network ops | `Bash` `Linux` `DevOps` |
-
-<br />
-
-<div align="center">
-  <img src="./assets/divider.svg" alt="" width="100%" />
-</div>
-
-<div align="center">
-  <img height="145" src="https://github-readme-stats.vercel.app/api?username=lloyxd&show_icons=true&hide_border=true&bg_color=0B0F14&title_color=22C55E&icon_color=D4AF37&text_color=CBD5E1&ring_color=22C55E" alt="lloyxd GitHub stats" />
-  <img height="145" src="https://github-readme-stats.vercel.app/api/top-langs/?username=lloyxd&layout=compact&hide_border=true&bg_color=0B0F14&title_color=22C55E&text_color=CBD5E1" alt="lloyxd top languages" />
-</div>
-
-<br />
-
-<div align="center">
-  <sub><em>"Never put off until tomorrow what can be done today."</em> — Master Wu</sub>
-</div>
+<p align="center">
+  <img src="https://img.shields.io/badge/Scikit--Learn-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white" alt="Scikit-Learn" />
+  <img src="https://img.shields.io/badge/Pandas-150458?style=for-the-badge&logo=pandas&logoColor=white" alt="Pandas" />
+  <img src="https://img.shields.io/badge/NumPy-013243?style=for-the-badge&logo=numpy&logoColor=white" alt="NumPy" />
+  <img src="https://img.shields.io/badge/Jupyter-F37626?style=for-the-badge&logo=jupyter&logoColor=white" alt="Jupyter" />
+</p>
