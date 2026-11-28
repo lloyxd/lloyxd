@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 220" width="900" height="220" role="img" aria-label="lloyxd — Ninjago minimalist profile banner">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0F14"/>
+      <stop offset="60%" stop-color="#0E141B"/>
+      <stop offset="100%" stop-color="#0B1312"/>
+    </linearGradient>
+
+    <radialGradient id="energyGlow" cx="78%" cy="50%" r="36%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#10B981" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0B0F14" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22C55E"/>
+      <stop offset="45%" stop-color="#D4AF37"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bladeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#D4AF37" stop-opacity="0.85"/>
+    </linearGradient>
+
+    <style>
+      .ring-slow {
+        transform-origin: 715px 110px;
+        animation: spinSlow 42s linear infinite;
+      }
+      .ring-rev {
+        transform-origin: 715px 110px;
+        animation: spinRev 28s linear infinite;
+      }
+      .pulse {
+        animation: pulseCore 4s ease-in-out infinite;
+      }
+      @keyframes spinSlow {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      @keyframes spinRev {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+      @keyframes pulseCore {
+        0%, 100% { opacity: 0.75; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <!-- Base container -->
+  <rect x="0.5" y="0.5" width="899" height="219" rx="14" fill="url(#bg)" stroke="#1F2937" stroke-width="1"/>
+  <rect x="1" y="1" width="898" height="218" rx="13.5" fill="url(#energyGlow)"/>
+
+  <!-- Subtle architectural grid lines -->
+  <g stroke="#1E293B" stroke-width="0.6" opacity="0.45">
+    <line x1="0" y1="55" x2="900" y2="55"/>
+    <line x1="0" y1="165" x2="900" y2="165"/>
+    <line x1="56" y1="0" x2="56" y2="220"/>
+  </g>
+
+  <!-- Corner brackets (minimalist dojo frame) -->
+  <g stroke="#D4AF37" stroke-width="1.2" fill="none" opacity="0.65">
+    <path d="M 18 32 L 18 18 L 32 18"/>
+    <path d="M 882 32 L 882 18 L 868 18"/>
+    <path d="M 18 188 L 18 202 L 32 202"/>
+    <path d="M 882 188 L 882 202 L 868 202"/>
+  </g>
+
+  <!-- Left editorial block -->
+  <g transform="translate(76, 62)">
+    <!-- Top eyebrow -->
+    <rect x="0" y="0" width="7" height="7" transform="rotate(45 3.5 3.5)" fill="#22C55E"/>
+    <text x="18" y="8" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" letter-spacing="3.2" fill="#94A3B8">
+      ENERGY · PRECISION · CRAFT
+    </text>
+
+    <!-- Primary handle -->
+    <text x="0" y="64" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="700" letter-spacing="2" fill="#F8FAFC">
+      lloy<tspan fill="#22C55E">x</tspan>d
+    </text>
+
+    <!-- Accent katana rule -->
+    <rect x="0" y="80" width="380" height="2" rx="1" fill="url(#accentLine)"/>
+
+    <!-- Role subtitle -->
+    <text x="0" y="106" font-family="'Cascadia Code', 'Fira Code', Consolas, monospace" font-size="13.5" fill="#CBD5E1" letter-spacing="0.6">
+      Backend Systems <tspan fill="#D4AF37">·</tspan> DevOps Pipelines <tspan fill="#D4AF37">·</tspan> Security &amp; AI
+    </text>
+  </g>
+
+  <!-- Right minimalist Ninjago elemental crest (Spinjitzu energy + 4-point star) -->
+  <g>
+    <!-- Outer dashed orbit -->
+    <circle class="ring-slow" cx="715" cy="110" r="68" fill="none" stroke="#22C55E" stroke-width="1" stroke-dasharray="4 10" opacity="0.45"/>
+
+    <!-- Middle gold ring -->
+    <circle class="ring-rev" cx="715" cy="110" r="52" fill="none" stroke="#D4AF37" stroke-width="1" stroke-dasharray="22 14" opacity="0.55"/>
+
+    <!-- Subtle inner solid ring -->
+    <circle cx="715" cy="110" r="36" fill="#0B0F14" fill-opacity="0.7" stroke="#22C55E" stroke-width="1.2" opacity="0.8"/>
+
+    <!-- Minimalist 4-blade geometric shuriken / compass -->
+    <g class="pulse" transform="translate(715, 110)">
+      <path d="M 0 -46 L 7 -9 L 46 0 L 7 9 L 0 46 L -7 9 L -46 0 L -7 -9 Z" fill="none" stroke="url(#bladeGrad)" stroke-width="1.4"/>
+      <polygon points="0,-16 4,-4 16,0 4,4 0,16 -4,4 -16,0 -4,-4" fill="#22C55E" fill-opacity="0.22" stroke="#22C55E" stroke-width="1.2"/>
+      <circle cx="0" cy="0" r="4.5" fill="#22C55E"/>
+      <circle cx="0" cy="0" r="1.8" fill="#0B0F14"/>
+    </g>
+
+    <!-- Cardinal elemental dots (Fire, Lightning, Earth, Ice) -->
+    <circle cx="715" cy="34" r="2.2" fill="#EF4444" opacity="0.8"/>
+    <circle cx="791" cy="110" r="2.2" fill="#38BDF8" opacity="0.8"/>
+    <circle cx="715" cy="186" r="2.2" fill="#D4AF37" opacity="0.8"/>
+    <circle cx="639" cy="110" r="2.2" fill="#E2E8F0" opacity="0.8"/>
+  </g>
+</svg>
