@@ -11,9 +11,9 @@
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake.svg" />
-    <img alt="GitHub contribution grid snake animation" src="https://raw.githubusercontent.com/lloyxd/lloyxd/output/github-contribution-grid-snake-dark.svg" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/ninja-grid-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/ninja-grid-light.svg" />
+    <img alt="Ninja squad clearing GitHub contribution grid" src="https://raw.githubusercontent.com/lloyxd/lloyxd/output/ninja-grid-dark.svg" />
   </picture>
 </div>
 
