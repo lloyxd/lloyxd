@@ -3,14 +3,8 @@
   lloyxd
 </h1>
 
-<br />
-
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/tea-cup-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/lloyxd/lloyxd/output/tea-cup-light.svg" />
-    <img alt="Yearly contribution tea cup" src="https://raw.githubusercontent.com/lloyxd/lloyxd/output/tea-cup-dark.svg" />
-  </picture>
+  <img src="https://raw.githubusercontent.com/lloyxd/lloyxd/output/tea.gif" alt="Living pixel-art tea cup shaped by this year's GitHub activity" width="320" />
 </div>
 
 <br />

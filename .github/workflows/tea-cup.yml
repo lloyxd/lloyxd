@@ -1,4 +1,4 @@
-name: Generate Pixel Tea Contribution Cup
+name: Generate Git Tea
 
 on:
   schedule:
@@ -25,14 +25,14 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Generate pixel tea cup SVGs
-        run: node scripts/generate-tea-cup.mjs
+      - name: Generate living pixel-art tea GIF
+        run: node scripts/generate-tea.mjs
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_USERNAME: ${{ github.repository_owner }}
           OUT_DIR: dist
 
-      - name: Push SVGs to output branch
+      - name: Push tea assets to output branch
         uses: crazy-max/ghaction-github-pages@v4
         with:
           target_branch: output
