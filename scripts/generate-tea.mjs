@@ -6,11 +6,13 @@
  * serene, top-down pixel-art teacup surrounded by lush green tea leaves:
  *   - Yearly contributions -> Cup tea fill level & surrounding leaf lushness
  *   - Top languages        -> Tea cultivar infusion tint & tiny blossom buds
- *   - Contribution streak  -> Swirling steeped tea leaves & gentle currents
- *   - Recent activity      -> Warm pixel steam & ripple shimmer
+ *   - Contribution streak  -> Gentle swirling tea currents
+ *   - Recent activity      -> Warm pixel steam & ripple energy
  *
- * Water drops fall organically every ~30–55 seconds (never more than 60s)
- * with silky-smooth ripple physics and compact delta-encoded GIF89a output.
+ * A noticeable pixel-art tea leaf floats on the surface with 2D buoyancy and
+ * wave physics: water drops fall organically every 30–54 seconds (never >60s),
+ * either sending ripples that push, spin, and bob the leaf, or landing
+ * directly on the leaf to sink it beneath the tea before it pops back up.
  */
 
 import fs from "node:fs";
@@ -26,6 +28,12 @@ const YEAR = Number(process.env.TARGET_YEAR || new Date().getUTCFullYear());
 const LOGICAL_SIZE = 128;
 const SCALE = 3; // 384 x 384 crisp upscaled pixels
 
+const CX = 61;
+const CY = 68;
+const R_OUTER = 32.2;
+const R_RIM_INNER = 27.6;
+const DROP_IMPACT = 0.28;
+
 // 4x4 Bayer matrix normalized to [-0.5, 0.5] for crisp retro pixel dithering
 const BAYER4 = [
   [0, 8, 2, 10],
@@ -34,7 +42,7 @@ const BAYER4 = [
   [15, 7, 13, 5],
 ].map((row) => row.map((v) => v / 16 - 0.5));
 
-// Language-driven tea cultivar palettes (all anchored in the serene green-tea aesthetic)
+// Language-driven tea cultivar palettes (anchored in the serene green-tea aesthetic)
 const CULTIVARS = {
   sencha: {
     tea: [
@@ -108,19 +116,30 @@ function pickCultivar(topLanguages) {
   return "sencha";
 }
 
+function lerpRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
 function buildPalette(cultivarKey) {
   const cultivar = CULTIVARS[cultivarKey] || CULTIVARS.sencha;
+  const teaMid = cultivar.tea[3]; // bright creamy tea for underwater blending
+  const teaShadow = cultivar.tea[1];
+
   const colors = [
     [0, 0, 0], // 0: transparent
 
     // 1..7: Botanical tea leaf ramp (outline -> sunlit vein)
-    [31, 52, 20],
-    [48, 82, 30],
-    [70, 112, 41],
-    [96, 142, 52],
-    [125, 171, 68],
-    [158, 199, 94],
-    [192, 222, 130],
+    [31, 52, 20], // 1: deep forest outline
+    [48, 82, 30], // 2: dark leaf shadow
+    [70, 112, 41], // 3: rich leaf mid-dark
+    [96, 142, 52], // 4: fresh leaf green
+    [125, 171, 68], // 5: sunlit leaf green
+    [158, 199, 94], // 6: bright sage highlight
+    [192, 222, 130], // 7: pale vein / dew tip
 
     // 8..10: Organic twigs
     [72, 56, 40],
@@ -147,7 +166,7 @@ function buildPalette(cultivarKey) {
     [224, 248, 236],
     [255, 255, 255],
 
-    // 30..32: Soft highlights
+    // 30..32: Soft ceramic highlights
     [204, 197, 185],
     [226, 221, 211],
     [246, 243, 237],
@@ -155,9 +174,23 @@ function buildPalette(cultivarKey) {
     // 33..34: Delicate botanical blossom buds
     ...cultivar.blossom,
 
-    // 35..36: Warm steam wisp & steeped leaf fleck
+    // 35..36: Warm steam wisp & dark steeped accent
     [238, 242, 232],
     [114, 148, 72],
+
+    // 37..40: Half-submerged floating leaf (blended ~48% into pale tea)
+    lerpRgb([31, 52, 20], teaMid, 0.48), // 37: submerged outline
+    lerpRgb([70, 112, 41], teaMid, 0.48), // 38: submerged dark blade
+    lerpRgb([125, 171, 68], teaMid, 0.46), // 39: submerged bright blade
+    lerpRgb([158, 199, 94], teaMid, 0.46), // 40: submerged vein
+
+    // 41..43: Deeply submerged floating leaf (translucent ~76% into pale tea)
+    lerpRgb([48, 82, 30], teaMid, 0.74), // 41: deep silhouette edge
+    lerpRgb([96, 142, 52], teaMid, 0.78), // 42: deep silhouette body
+    lerpRgb([125, 171, 68], teaMid, 0.82), // 43: deep silhouette highlight
+
+    // 44: Soft shadow cast by floating leaf onto the tea surface
+    lerpRgb([120, 136, 82], teaShadow, 0.45),
   ];
 
   while (colors.length < 64) {
@@ -331,10 +364,6 @@ function buildSampleStats() {
   };
 }
 
-/**
- * Deterministic PRNG seeded by today's date + contributions so each daily build
- * gets natural, varied drop intervals (always between 30s and 56s, never >60s).
- */
 function makeSeededRng(seedStr) {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < seedStr.length; i++) {
@@ -345,6 +374,17 @@ function makeSeededRng(seedStr) {
     h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
     return h / 4294967296;
   };
+}
+
+function computeCupFill(stats) {
+  const rawFill = Math.min(1, stats.totalContributions / YEARLY_GOAL);
+  const fillLevel =
+    stats.totalContributions <= 0
+      ? 0
+      : Math.min(1, 0.14 + 0.86 * Math.pow(rawFill, 0.85));
+  const rTea =
+    fillLevel <= 0 ? 0 : 12.5 + fillLevel * (R_RIM_INNER - 0.8 - 12.5);
+  return { rawFill, fillLevel, rTea };
 }
 
 function drawLine(buf, x0, y0, x1, y1, colorIdx) {
@@ -503,21 +543,161 @@ function drawBlossomBud(buf, cx, cy, spot, swayRad) {
 }
 
 /**
- * Renders a single scene frame at `ambientPhase` (0..1 continuous tea/leaf motion)
- * and optional active water drop `{ phase, ix, iy }` (phase 0..1 across ~2.5s drop event).
+ * Draws the noticeable miniature pixel-art tea leaf floating inside the cup!
+ * Supports rotation (`theta`), wave tilt/bobbing (`z > 0`), and underwater
+ * submersion (`z < 0`, shrinking & blending softly beneath the pale tea).
  */
-function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
+function drawFloatingLeaf(buf, rTea, leaf) {
+  if (!leaf || rTea < 6) return;
+
+  const z = Math.max(-1.1, Math.min(0.45, leaf.z));
+  // Perspective scale: slightly smaller when submerged deeper in the cup
+  const scale = 1 + z * 0.16;
+  const len = 9.4 * scale;
+  const halfWid = 3.1 * scale;
+
+  // Lift leaf slightly upward on screen when cresting on a wave or popping up
+  const drawX = leaf.x;
+  const drawY = leaf.y - Math.max(0, z) * 2.2;
+
+  const cosA = Math.cos(leaf.theta);
+  const sinA = Math.sin(leaf.theta);
+
+  const pad = Math.ceil(len * 0.75 + 4);
+  const minX = Math.max(0, Math.floor(drawX - pad));
+  const maxX = Math.min(LOGICAL_SIZE - 1, Math.ceil(drawX + pad));
+  const minY = Math.max(0, Math.floor(drawY - pad));
+  const maxY = Math.min(LOGICAL_SIZE - 1, Math.ceil(drawY + pad));
+
+  const bw = maxX - minX + 1;
+  const mask = new Uint8Array(bw * (maxY - minY + 1));
+
+  // Build crisp tiny almond-leaf mask centered on (drawX, drawY)
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      if (Math.hypot(x - CX, y - CY) > rTea - 0.8) continue;
+      const rx = x - drawX;
+      const ry = y - drawY;
+      // u in [0, 1] from leaf base to pointed tip
+      const u = (rx * cosA + ry * sinA) / len + 0.5;
+      if (u < 0 || u > 1) continue;
+      const vRaw = -rx * sinA + ry * cosA;
+      const spineV = Math.sin(u * Math.PI) * 0.14 * len;
+      const v = vRaw - spineV;
+      const w = halfWid * Math.pow(Math.sin(Math.pow(u, 0.82) * Math.PI), 0.78);
+      if (Math.abs(v) <= w) {
+        mask[(y - minY) * bw + (x - minX)] = 1;
+      }
+    }
+  }
+
+  // Depth shading tier: 0 = floating on surface, 1 = half-submerged, 2 = deeply submerged
+  const depthTier = z >= -0.28 ? 0 : z >= -0.62 ? 1 : 2;
+
+  // 1. Cast soft shadow beneath the floating leaf when near/above surface
+  if (depthTier === 0) {
+    const shOff = Math.round(1 + Math.max(0, z) * 2.2);
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (!mask[(y - minY) * bw + (x - minX)]) continue;
+        const sx = x + shOff;
+        const sy = y + shOff;
+        if (Math.hypot(sx - CX, sy - CY) <= rTea - 0.9) {
+          setPx(buf, sx, sy, 44);
+        }
+      }
+    }
+  }
+
+  // 2. Tiny leaf stem at the base (only visible when floating or half-submerged)
+  if (depthTier <= 1) {
+    const stemX0 = drawX - cosA * (len * 0.5);
+    const stemY0 = drawY - sinA * (len * 0.5);
+    const stemX1 = drawX - cosA * (len * 0.5 + 1.8);
+    const stemY1 = drawY - sinA * (len * 0.5 + 1.8);
+    if (Math.hypot(stemX1 - CX, stemY1 - CY) <= rTea - 1) {
+      drawLine(buf, stemX0, stemY0, stemX1, stemY1, depthTier === 0 ? 2 : 38);
+    }
+  }
+
+  // 3. Draw floating leaf pixels with crisp outline, folded blade shading & midrib
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const idx = (y - minY) * bw + (x - minX);
+      if (!mask[idx]) continue;
+
+      // Dithered translucency when deeply submerged under the pale tea
+      if (depthTier === 2) {
+        const subBlend = Math.min(1, (-z - 0.58) / 0.45);
+        if (subBlend > 0.45 && ((x + y) & 1) === 0) continue;
+      }
+
+      const isEdge =
+        x === minX ||
+        x === maxX ||
+        y === minY ||
+        y === maxY ||
+        !mask[idx - 1] ||
+        !mask[idx + 1] ||
+        !mask[idx - bw] ||
+        !mask[idx + bw];
+
+      const rx = x - drawX;
+      const ry = y - drawY;
+      const u = (rx * cosA + ry * sinA) / len + 0.5;
+      const vRaw = -rx * sinA + ry * cosA;
+      const spineV = Math.sin(u * Math.PI) * 0.14 * len;
+      const v = vRaw - spineV;
+      const isMidrib = Math.abs(v) < 0.65 && u > 0.16 && u < 0.84;
+      const upperHalf = v * (-sinA * -0.6 + cosA * -0.8) > 0;
+
+      if (depthTier === 0) {
+        if (isEdge) {
+          buf[y * LOGICAL_SIZE + x] = 1; // crisp dark botanical outline
+        } else if (isMidrib) {
+          buf[y * LOGICAL_SIZE + x] = u > 0.55 ? 7 : 6; // bright sunlit midrib vein
+        } else if (upperHalf) {
+          buf[y * LOGICAL_SIZE + x] = u > 0.45 ? 5 : 4; // bright upper blade
+        } else {
+          buf[y * LOGICAL_SIZE + x] = 3; // rich lower blade
+        }
+      } else if (depthTier === 1) {
+        if (isEdge) buf[y * LOGICAL_SIZE + x] = 37;
+        else if (isMidrib) buf[y * LOGICAL_SIZE + x] = 40;
+        else if (upperHalf) buf[y * LOGICAL_SIZE + x] = 39;
+        else buf[y * LOGICAL_SIZE + x] = 38;
+      } else {
+        if (isEdge) buf[y * LOGICAL_SIZE + x] = 41;
+        else if (upperHalf || isMidrib) buf[y * LOGICAL_SIZE + x] = 43;
+        else buf[y * LOGICAL_SIZE + x] = 42;
+      }
+    }
+  }
+
+  // 4. Sparkling pop-up droplets right when the leaf breaks back through the surface!
+  if (leaf.popSpark > 0) {
+    const sp = 1 - leaf.popSpark; // 0 (just broke surface) .. 1 (fading)
+    const spread = 2.5 + sp * 4.5;
+    const arcY = -Math.sin(sp * Math.PI) * 3.8;
+    setPx(buf, leaf.x - spread, leaf.y + arcY - 1, sp < 0.5 ? 29 : 28);
+    setPx(buf, leaf.x + spread, leaf.y + arcY - 1, sp < 0.5 ? 29 : 28);
+    if (sp < 0.65) {
+      setPx(buf, leaf.x, leaf.y + arcY - 2.5, 29);
+    }
+  }
+}
+
+/**
+ * Renders a single scene frame with:
+ *   - ambientPhase (0..1 continuous gentle tea swirl)
+ *   - leafSwayAmp (subtle outer leaf rustle)
+ *   - activeDrop (null or { phase, ix, iy, directHit })
+ *   - floatingLeaf (physics state: { x, y, theta, z, popSpark, popRipple })
+ */
+function renderScene(ambientPhase, leafSwayAmp, activeDrop, floatingLeaf, frameIdx, stats) {
   const buf = new Uint8Array(LOGICAL_SIZE * LOGICAL_SIZE);
   const tau = Math.PI * 2;
-
-  const cx = 61;
-  const cy = 68;
-
-  const rawFill = Math.min(1, stats.totalContributions / YEARLY_GOAL);
-  const fillLevel =
-    stats.totalContributions <= 0
-      ? 0
-      : Math.min(1, 0.14 + 0.86 * Math.pow(rawFill, 0.85));
+  const { rawFill, fillLevel, rTea } = computeCupFill(stats);
 
   const steamIntensity = Math.min(1, 0.35 + stats.recent7 / 20);
   const streakFactor = Math.min(
@@ -528,7 +708,7 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
   // 1. Twigs & lush surrounding tea leaves
   for (const twig of TWIGS) {
     const sway = Math.sin(ambientPhase * tau + twig.phase) * leafSwayAmp;
-    drawTwig(buf, cx, cy, twig, sway);
+    drawTwig(buf, CX, CY, twig, sway);
   }
 
   for (const layer of [0, 1]) {
@@ -537,24 +717,23 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
       if (rawFill < leaf.minFill) continue;
       const growth = Math.min(1, 0.78 + (rawFill - leaf.minFill) * 0.65);
       const sway = Math.sin(ambientPhase * tau + leaf.phase) * leafSwayAmp;
-      drawTeaLeaf(buf, cx, cy, leaf, growth, sway);
+      drawTeaLeaf(buf, CX, CY, leaf, growth, sway);
     }
   }
 
   for (const spot of BLOSSOM_SPOTS) {
     if (rawFill >= spot.minFill) {
       const sway = Math.sin(ambientPhase * tau + spot.phase) * leafSwayAmp;
-      drawBlossomBud(buf, cx, cy, spot, sway);
+      drawBlossomBud(buf, CX, CY, spot, sway);
     }
   }
 
   // 2. Right ceramic handle
-  const hx0 = cx + 29;
-  const hx1 = cx + 43;
-  const hyMid = cy;
-  for (let y = hyMid - 5; y <= hyMid + 5; y++) {
+  const hx0 = CX + 29;
+  const hx1 = CX + 43;
+  for (let y = CY - 5; y <= CY + 5; y++) {
     for (let x = hx0; x <= hx1; x++) {
-      const dy = y - hyMid;
+      const dy = y - CY;
       const tipDist = Math.hypot((x - (hx1 - 3.5)) * 0.9, dy);
       const insideHandle = x <= hx1 - 3.5 ? Math.abs(dy) <= 3.6 : tipDist <= 3.6;
       if (!insideHandle) continue;
@@ -568,30 +747,11 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
     }
   }
 
-  // 3. Top-down white ceramic teacup & dynamic tea level
-  const R_OUTER = 32.2;
-  const R_RIM_INNER = 27.6;
-  const R_TEA =
-    fillLevel <= 0 ? 0 : 12.5 + fillLevel * (R_RIM_INNER - 0.8 - 12.5);
-  const DROP_IMPACT = 0.34;
-
-  const leafCount =
-    fillLevel <= 0 ? 0 : Math.min(3, 1 + Math.floor(streakFactor * 2.5));
-  const steepedLeaves = [];
-  for (let i = 0; i < leafCount; i++) {
-    const orbitR = R_TEA * (0.34 + 0.19 * i);
-    const orbitA = ambientPhase * tau + i * 2.2;
-    steepedLeaves.push({
-      x: cx + Math.cos(orbitA) * orbitR,
-      y: cy + Math.sin(orbitA) * orbitR,
-      ang: orbitA + Math.PI / 2,
-    });
-  }
-
-  for (let y = cy - 34; y <= cy + 34; y++) {
-    for (let x = cx - 34; x <= cx + 34; x++) {
-      const dx = x - cx;
-      const dy = y - cy;
+  // 3. Top-down white ceramic teacup & dynamic tea liquid
+  for (let y = CY - 34; y <= CY + 34; y++) {
+    for (let x = CX - 34; x <= CX + 34; x++) {
+      const dx = x - CX;
+      const dy = y - CY;
       const r = Math.hypot(dx, dy);
       if (r > R_OUTER) continue;
 
@@ -616,7 +776,7 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
         continue;
       }
 
-      if (r > R_TEA) {
+      if (r > rTea) {
         const depth = (R_RIM_INNER - r) / R_RIM_INNER;
         const wallLight = (dx * 0.52 + dy * 0.62) / R_RIM_INNER;
         const shade = 0.64 - depth * 0.52 + wallLight * 0.28;
@@ -628,15 +788,15 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
         continue;
       }
 
-      const rn = r / Math.max(1, R_TEA);
+      const rn = r / Math.max(1, rTea);
       const ang = Math.atan2(dy, dx);
 
-      const sunDot = (dx * 0.55 + dy * 0.45) / Math.max(1, R_TEA);
+      const sunDot = (dx * 0.55 + dy * 0.45) / Math.max(1, rTea);
       let teaVal = 0.62 + sunDot * 0.22 - Math.pow(rn, 2.2) * 0.34;
 
       const upperLeftShadow = Math.max(
         0,
-        (-dx * 0.72 - dy * 0.68) / Math.max(1, R_TEA)
+        (-dx * 0.72 - dy * 0.68) / Math.max(1, rTea)
       );
       if (rn > 0.52) {
         teaVal -= upperLeftShadow * (rn - 0.52) * 0.85;
@@ -649,12 +809,14 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
       teaVal += swirl;
 
       let rippleSpecular = 0;
+
+      // Primary drop ripple waves
       if (activeDrop) {
         const dp = activeDrop.phase;
         if (dp >= DROP_IMPACT && dp <= 0.98) {
           const rp = (dp - DROP_IMPACT) / (0.98 - DROP_IMPACT);
           const dImpact = Math.hypot(x - activeDrop.ix, y - activeDrop.iy);
-          const maxR = R_TEA * 1.05;
+          const maxR = rTea * 1.15;
           const wave1R = rp * maxR;
           const wave2R = Math.max(0, (rp - 0.16) * maxR * 0.92);
           const fade = Math.pow(1 - rp, 1.05);
@@ -679,6 +841,7 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
           }
         }
 
+        // Converging shadow on the tea surface as the drop falls
         if (dp > 0.04 && dp < DROP_IMPACT) {
           const fp = dp / DROP_IMPACT;
           const shX = activeDrop.ix + (1 - fp) * 4;
@@ -686,6 +849,22 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
           const shR = 1.4 + (1 - fp) * 1.4;
           if (Math.hypot(x - shX, y - shY) < shR) {
             teaVal -= 0.24 * (0.35 + fp * 0.65);
+          }
+        }
+      }
+
+      // Secondary pop-up micro-ripple when the submerged leaf pops back through the surface!
+      if (floatingLeaf && floatingLeaf.popRipple) {
+        const pr = floatingLeaf.popRipple; // { x, y, p (0..1) }
+        const dPop = Math.hypot(x - pr.x, y - pr.y);
+        const popR = 2.0 + pr.p * (rTea * 0.62);
+        const popFade = Math.pow(1 - pr.p, 1.2);
+        const distP = dPop - popR;
+        if (Math.abs(distP) < 2.2) {
+          const h = Math.cos((distP / 2.2) * Math.PI * 0.5);
+          teaVal += (distP > 0 ? 0.34 : -0.26) * h * popFade;
+          if (distP > -0.2 && distP < 1.0 && popFade > 0.22) {
+            rippleSpecular = Math.max(rippleSpecular, h * popFade * 0.9);
           }
         }
       }
@@ -710,13 +889,9 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
     }
   }
 
-  // 4. Steeped tea leaf slivers drifting gently inside the cup
-  for (const sl of steepedLeaves) {
-    const ux = Math.cos(sl.ang);
-    const uy = Math.sin(sl.ang);
-    setPx(buf, sl.x - ux, sl.y - uy, 19);
-    setPx(buf, sl.x, sl.y, 36);
-    setPx(buf, sl.x + ux, sl.y + uy, 5);
+  // 4. Noticeable floating pixel-art tea leaf with water physics & submersion!
+  if (fillLevel > 0 && floatingLeaf) {
+    drawFloatingLeaf(buf, rTea, floatingLeaf);
   }
 
   // 5. Falling glistening water drop & splash crown
@@ -783,11 +958,11 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
     }
   }
 
-  // 6. Gentle curling pixel steam wisps kept inside the cup bounds so calm frames delta-crop cleanly
+  // 6. Gentle curling pixel steam wisps kept inside the cup bounds
   if (fillLevel > 0 && steamIntensity > 0.2) {
     const wisps = [
-      { bx: cx - 9, by: cy + 4, phase: 0.0 },
-      { bx: cx + 9, by: cy + 6, phase: 0.5 },
+      { bx: CX - 9, by: CY + 4, phase: 0.0 },
+      { bx: CX + 9, by: CY + 6, phase: 0.5 },
     ];
     for (const w of wisps) {
       const sp = (ambientPhase * 3 + w.phase) % 1;
@@ -797,7 +972,7 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
         if ((s + frameIdx) % 2 !== 0) continue;
         const sx = Math.round(w.bx + Math.sin(life * tau * 1.5 + w.phase * tau) * 2.2);
         const sy = Math.round(w.by - life * 18);
-        if (Math.hypot(sx - cx, sy - cy) < R_RIM_INNER - 2) {
+        if (Math.hypot(sx - CX, sy - CY) < R_RIM_INNER - 2) {
           setPx(buf, sx, sy, 35);
         }
       }
@@ -808,35 +983,29 @@ function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
 }
 
 /**
- * Builds the full timeline with 2 organically spaced drops per loop:
- *   - Brief calm lead-in (~3.5s) so visitors see the serene tea before the first drop
- *   - Drop 1 (~2.6s at silky 70ms/frame)
- *   - Organic calm interval 1 (random 30..54 seconds, always <= 60s)
- *   - Drop 2 (~2.6s at silky 70ms/frame)
- *   - Organic calm interval 2 (random 30..54 seconds, distinct from interval 1, always <= 60s)
- *
- * Returns an array of `{ pixels, delayCs }` frames.
+ * Simulates real 2D water-surface buoyancy, drag, wave-front push, rotational
+ * torque, and direct-hit submersion + buoyant pop-back-up for the floating leaf!
  */
 function buildTimeline(stats) {
   const todaySeed = new Date().toISOString().slice(0, 10);
   const rng = makeSeededRng(`${USERNAME}-${todaySeed}-${stats.totalContributions}`);
+  const { fillLevel, rTea } = computeCupFill(stats);
 
-  // Pick two distinct organic intervals between 30s and 54s (each guaranteed <= 60s)
-  const gap1Sec = 30 + Math.floor(rng() * 24); // 30..53s
+  // Two distinct organic drop intervals between 30s and 54s (always <= 60s)
+  const gap1Sec = 30 + Math.floor(rng() * 24);
   let gap2Sec = 30 + Math.floor(rng() * 24);
   if (Math.abs(gap2Sec - gap1Sec) < 5) {
     gap2Sec = gap1Sec > 42 ? gap1Sec - 10 : gap1Sec + 10;
   }
 
-  const DROP_FRAMES = 36;
-  const DROP_DELAY_CS = 7; // 70ms/frame -> 2.52s silky drop + splash + ripples
-  const CALM_DELAY_CS = 60; // 600ms/frame -> slow, meditative tea swirl & steam
+  const DROP_FRAMES = 44; // 44 * 70ms = 3.08s — plenty of room for sink + pop-up + ripples!
+  const DROP_DELAY_CS = 7;
+  const CALM_DELAY_CS = 60;
 
   const leadInSec = 3.0;
-  const dropDurSec = (DROP_FRAMES * DROP_DELAY_CS) / 100; // 2.52s
+  const dropDurSec = (DROP_FRAMES * DROP_DELAY_CS) / 100;
   const calm1Sec = Math.max(25, gap1Sec - dropDurSec);
   const calm2Sec = Math.max(25, gap2Sec - dropDurSec - leadInSec);
-  const totalSec = leadInSec + dropDurSec + calm1Sec + dropDurSec + calm2Sec;
 
   const events = [];
   let cursorSec = 0;
@@ -849,41 +1018,258 @@ function buildTimeline(stats) {
         tSec: cursorSec,
         delayCs: stepCs,
         drop: null,
-        leafSwayAmp: 0, // leaves stay still during calm stretches for tiny delta frames
+        leafSwayAmp: 0,
       });
       cursorSec += stepCs / 100;
     }
   };
 
-  const pushDropSegment = (offsetX, offsetY) => {
+  const pushDropSegment = (dropId, directHit) => {
     for (let i = 0; i < DROP_FRAMES; i++) {
       const p = i / (DROP_FRAMES - 1);
-      // Gentle leaf rustle as the drop falls & ripples out (fades back to 0 at start & end)
       const swayEnvelope = Math.sin(p * Math.PI);
       events.push({
         tSec: cursorSec,
         delayCs: DROP_DELAY_CS,
-        drop: { phase: p, ix: 61 + offsetX, iy: 68 + offsetY },
-        leafSwayAmp: 0.022 * swayEnvelope,
+        drop: { id: dropId, phase: p, ix: CX, iy: CY, directHit },
+        leafSwayAmp: 0.02 * swayEnvelope,
       });
       cursorSec += DROP_DELAY_CS / 100;
     }
   };
 
   pushCalmSegment(leadInSec);
-  pushDropSegment(0, 0);
+  pushDropSegment(1, false); // Drop 1: hits nearby -> ripples push, spin & bob the floating leaf
   pushCalmSegment(calm1Sec);
-  pushDropSegment(2, -2);
+  pushDropSegment(2, true); // Drop 2: hits directly on the leaf -> sinks underwater & pops back up!
   pushCalmSegment(calm2Sec);
 
   const actualTotalSec = cursorSec;
-  // 2 full ambient swirl revolutions across the entire loop for a 100% seamless wrap
+  const tau = Math.PI * 2;
+  const orbitR = Math.max(4, Math.min(rTea - 6.5, rTea * 0.42));
+
+  // Periodic calm target trajectory for the floating leaf (1 full serene orbit per loop)
+  const calmTarget = (tSec) => {
+    const a = (tSec / actualTotalSec) * tau + 0.55;
+    return {
+      x: CX + Math.cos(a) * orbitR,
+      y: CY + Math.sin(a) * orbitR,
+      theta: a + Math.PI * 0.35 + Math.sin(a * 2) * 0.18,
+    };
+  };
+
+  // Pre-calculate exact drop landing coordinates relative to the leaf's calm position at each drop!
+  const dropTargets = new Map();
+  for (const ev of events) {
+    if (!ev.drop || dropTargets.has(ev.drop.id)) continue;
+    // Find timestamp of impact for this drop
+    const impactSec = ev.tSec + DROP_IMPACT * dropDurSec;
+    const target = calmTarget(impactSec);
+    if (ev.drop.directHit) {
+      // Direct hit right onto the center of the leaf!
+      dropTargets.set(ev.drop.id, {
+        ix: Math.round(target.x),
+        iy: Math.round(target.y),
+      });
+    } else {
+      // Nearby splash ~9–11px away (on the opposite side of cup center) so ripples visibly wash across & push the leaf!
+      const dirX = CX - target.x;
+      const dirY = CY - target.y;
+      const mag = Math.max(1, Math.hypot(dirX, dirY));
+      const offsetDist = Math.min(10.5, rTea * 0.45);
+      dropTargets.set(ev.drop.id, {
+        ix: Math.round(target.x + (dirX / mag) * offsetDist),
+        iy: Math.round(target.y + (dirY / mag) * offsetDist),
+      });
+    }
+  }
+  for (const ev of events) {
+    if (ev.drop) {
+      const tgt = dropTargets.get(ev.drop.id);
+      ev.drop.ix = tgt.ix;
+      ev.drop.iy = tgt.iy;
+    }
+  }
+
+  // Integrate floating-leaf physics forward across every frame with fine sub-stepping
+  const init = calmTarget(0);
+  const phys = {
+    x: init.x,
+    y: init.y,
+    vx: 0,
+    vy: 0,
+    theta: init.theta,
+    omega: 0,
+    z: 0,
+    vz: 0,
+    popSpark: 0,
+    popRipple: null, // { x, y, p }
+    directHitApplied: new Set(),
+    submergedDeep: false,
+  };
+
+  const leafSnapshots = [];
+  const maxLeafR = Math.max(2, rTea - 5.2);
+
+  for (let idx = 0; idx < events.length; idx++) {
+    const ev = events[idx];
+    const dtFrame = ev.delayCs / 100;
+    const subSteps = Math.max(1, Math.ceil(dtFrame / 0.025));
+    const dt = dtFrame / subSteps;
+
+    for (let s = 0; s < subSteps; s++) {
+      const simT = ev.tSec + (s / subSteps) * dtFrame;
+      const tgt = calmTarget(simT);
+
+      // 1. Gentle restoring pull toward the calm circular tea current + water drag
+      const kPull = ev.drop ? 0.45 : 1.15; // softer during active drop so wave push carries cleanly!
+      const drag = 2.6;
+      let ax = (tgt.x - phys.x) * kPull - phys.vx * drag;
+      let ay = (tgt.y - phys.y) * kPull - phys.vy * drag;
+
+      // Angular restoring pull + rotational water damping
+      let angErr = ((tgt.theta - phys.theta + Math.PI * 3) % tau) - Math.PI;
+      let alpha = angErr * (ev.drop ? 0.9 : 1.8) - phys.omega * 3.2;
+
+      // Vertical buoyancy spring-damper (z = 0 floating, z < 0 submerged, z > 0 cresting)
+      let az = -28 * phys.z - 3.6 * phys.vz;
+
+      // 2. Drop & ripple physics!
+      if (ev.drop && fillLevel > 0) {
+        const dp = ev.drop.phase;
+        const dVecX = phys.x - ev.drop.ix;
+        const dVecY = phys.y - ev.drop.iy;
+        const dist = Math.hypot(dVecX, dVecY);
+
+        if (dp >= DROP_IMPACT) {
+          // Check for direct hit on the leaf right at impact!
+          if (!phys.directHitApplied.has(ev.drop.id)) {
+            phys.directHitApplied.add(ev.drop.id);
+            if (ev.drop.directHit || dist < 4.5) {
+              // Direct drop hit: slap the leaf straight down beneath the tea!
+              phys.vz -= 7.4;
+              phys.omega += 3.2;
+              phys.vx += (dVecX / Math.max(1, dist)) * 1.8 + 1.2;
+              phys.vy += (dVecY / Math.max(1, dist)) * 1.8 - 0.8;
+              phys.submergedDeep = false;
+            }
+          }
+
+          // Expanding ripple wave front physics (pushes, tilts/spins, and bobs the leaf!)
+          if (dp <= 0.96 && dist > 2.5) {
+            const rp = (dp - DROP_IMPACT) / (0.98 - DROP_IMPACT);
+            const maxR = rTea * 1.15;
+            const wave1R = rp * maxR;
+            const wave2R = Math.max(0, (rp - 0.16) * maxR * 0.92);
+            const fade = Math.pow(1 - rp, 1.0);
+            const nx = dVecX / dist;
+            const ny = dVecY / dist;
+
+            // Primary wave front passing across the leaf
+            const dist1 = dist - wave1R;
+            if (Math.abs(dist1) < 3.4) {
+              const crest = Math.cos((dist1 / 3.4) * Math.PI * 0.5);
+              // Radial outward push away from splash
+              ax += nx * 52 * crest * fade;
+              ay += ny * 52 * crest * fade;
+              // Torque from wave hitting the leaf blade obliquely
+              const cross = Math.cos(phys.theta) * ny - Math.sin(phys.theta) * nx;
+              alpha += cross * 26 * crest * fade;
+              // Surface heave: gently lifts on leading crest and dips slightly in trough (stays buoyant on surface)
+              az += (dist1 > -0.4 ? 12 : -7) * crest * fade;
+            }
+
+            // Secondary trailing wave front
+            if (rp > 0.16) {
+              const dist2 = dist - wave2R;
+              const fade2 =
+                Math.pow(Math.max(0, 1 - (rp - 0.16) / 0.84), 1.1) * 0.65;
+              if (Math.abs(dist2) < 2.6) {
+                const crest2 = Math.cos((dist2 / 2.6) * Math.PI * 0.5);
+                ax += nx * 24 * crest2 * fade2;
+                ay += ny * 24 * crest2 * fade2;
+                az += (dist2 > -0.3 ? 7 : -4) * crest2 * fade2;
+              }
+            }
+          }
+        }
+      }
+
+      const prevZ = phys.z;
+      phys.vx += ax * dt;
+      phys.vy += ay * dt;
+      phys.x += phys.vx * dt;
+      phys.y += phys.vy * dt;
+
+      phys.omega += alpha * dt;
+      phys.theta += phys.omega * dt;
+
+      phys.vz += az * dt;
+      phys.z += phys.vz * dt;
+      phys.z = Math.max(-1.05, Math.min(0.42, phys.z));
+
+      // Detect deep submersion -> buoyant surface breach ("pop back up!")
+      if (phys.z < -0.52) {
+        phys.submergedDeep = true;
+      }
+      if (phys.submergedDeep && prevZ < -0.08 && phys.z >= -0.08 && phys.vz > 0.6) {
+        phys.submergedDeep = false;
+        phys.popSpark = 1.0;
+        phys.popRipple = { x: phys.x, y: phys.y, p: 0.0 };
+      }
+
+      // Soft circular meniscus wall containment (keeps leaf cleanly inside the tea!)
+      const relX = phys.x - CX;
+      const relY = phys.y - CY;
+      const relR = Math.hypot(relX, relY);
+      if (relR > maxLeafR && relR > 0.001) {
+        const nx = relX / relR;
+        const ny = relY / relR;
+        phys.x = CX + nx * maxLeafR;
+        phys.y = CY + ny * maxLeafR;
+        const vn = phys.vx * nx + phys.vy * ny;
+        if (vn > 0) {
+          phys.vx -= 1.45 * vn * nx;
+          phys.vy -= 1.45 * vn * ny;
+        }
+      }
+
+      // Advance pop-up splash droplets & secondary micro-ripple
+      if (phys.popSpark > 0) {
+        phys.popSpark = Math.max(0, phys.popSpark - dt / 0.36);
+      }
+      if (phys.popRipple) {
+        phys.popRipple.p += dt / 1.05;
+        if (phys.popRipple.p >= 1) {
+          phys.popRipple = null;
+        }
+      }
+    }
+
+    leafSnapshots.push({
+      x: phys.x,
+      y: phys.y,
+      theta: phys.theta,
+      z: phys.z,
+      popSpark: phys.popSpark,
+      popRipple: phys.popRipple ? { ...phys.popRipple } : null,
+    });
+  }
+
   const frames = events.map((ev, idx) => {
     const ambientPhase = ((ev.tSec / actualTotalSec) * 2) % 1;
     return {
-      logical: renderScene(ambientPhase, ev.leafSwayAmp, ev.drop, idx, stats),
+      logical: renderScene(
+        ambientPhase,
+        ev.leafSwayAmp,
+        ev.drop,
+        leafSnapshots[idx],
+        idx,
+        stats
+      ),
       delayCs: ev.delayCs,
-      isDrop: Boolean(ev.drop),
+      dropId: ev.drop ? ev.drop.id : 0,
+      dropPhase: ev.drop ? ev.drop.phase : -1,
     };
   });
 
@@ -916,8 +1302,7 @@ function upscaleRect(src, srcW, rx, ry, rw, rh, scale) {
 }
 
 /**
- * Delta-optimized GIF89a LZW encoder with exact disposal 1/2 handling
- * (zero transparent-pixel trails, compact file size across 80s+ loops).
+ * Delta-optimized GIF89a LZW encoder with exact disposal 1/2 handling.
  */
 function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
   const width = logicalSize * scale;
@@ -929,7 +1314,7 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
   chunks.push(Buffer.from("GIF89a", "ascii"));
   pushU16(width);
   pushU16(height);
-  pushBytes(0xf5, 0x00, 0x00); // 64-color global color table
+  pushBytes(0xf5, 0x00, 0x00);
 
   const gct = Buffer.alloc(64 * 3);
   for (let i = 0; i < 64; i++) {
@@ -940,7 +1325,6 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
   }
   chunks.push(gct);
 
-  // NETSCAPE2.0 infinite loop
   pushBytes(0x21, 0xff, 0x0b);
   chunks.push(Buffer.from("NETSCAPE2.0", "ascii"));
   pushBytes(0x03, 0x01, 0x00, 0x00, 0x00);
@@ -1004,13 +1388,11 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
     return out;
   }
 
-  // Precompute whether frame `i` must clear the canvas before frame `i + 1` draws
-  // (true whenever any opaque pixel in frame `i` becomes transparent in frame `i + 1`)
   const n = timelineFrames.length;
   const needsFullFrame = new Array(n).fill(false);
-  const disposalAfter = new Array(n).fill(1); // 1 = keep, 2 = clear to transparent
+  const disposalAfter = new Array(n).fill(1);
   needsFullFrame[0] = true;
-  disposalAfter[n - 1] = 2; // clean slate before looping back to frame 0
+  disposalAfter[n - 1] = 2;
 
   for (let i = 0; i < n - 1; i++) {
     const cur = timelineFrames[i].logical;
@@ -1059,7 +1441,6 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
       }
 
       if (maxX < minX) {
-        // Identical logical frame — emit a tiny 1x1 transparent delta patch
         rx = 0;
         ry = 0;
         rw = 1;
@@ -1087,13 +1468,11 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
         ? upscaleRect(cur, logicalSize, 0, 0, logicalSize, logicalSize, scale)
         : upscaleRect(patchLogical, rw, 0, 0, rw, rh, scale);
 
-    // Graphic Control Extension: disposal in bits 2..4, transparent flag = 1
     const packed = (disp << 2) | 0x01;
     pushBytes(0x21, 0xf9, 0x04, packed);
     pushU16(delayCs);
     pushBytes(0x00, 0x00);
 
-    // Image Descriptor
     pushBytes(0x2c);
     pushU16(rx * scale);
     pushU16(ry * scale);
@@ -1101,7 +1480,6 @@ function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
     pushU16(rh * scale);
     pushBytes(0x00);
 
-    // Image Data
     pushBytes(minCodeSize);
     const compressed = lzwCompress(scaled);
     for (let offset = 0; offset < compressed.length; offset += 255) {
@@ -1190,6 +1568,39 @@ function indexedToRGBA(indexed, width, height, palette, bgRgb = null) {
   return rgba;
 }
 
+function writeContactSheet(frames, indices, palette, outPath) {
+  const outW = LOGICAL_SIZE * SCALE;
+  const outH = LOGICAL_SIZE * SCALE;
+  const cols = indices.length;
+  const sheetW = outW * cols;
+  const sheetH = outH;
+  const sheet = Buffer.alloc(sheetW * sheetH * 4);
+  const bg = [13, 17, 23];
+
+  for (let col = 0; col < cols; col++) {
+    const idx = Math.min(frames.length - 1, Math.max(0, indices[col]));
+    const scaled = upscaleRect(
+      frames[idx].logical,
+      LOGICAL_SIZE,
+      0,
+      0,
+      LOGICAL_SIZE,
+      LOGICAL_SIZE,
+      SCALE
+    );
+    const rgba = indexedToRGBA(scaled, outW, outH, palette, bg);
+    for (let y = 0; y < outH; y++) {
+      rgba.copy(
+        sheet,
+        (y * sheetW + col * outW) * 4,
+        y * outW * 4,
+        (y + 1) * outW * 4
+      );
+    }
+  }
+  fs.writeFileSync(outPath, encodePNG(sheet, sheetW, sheetH));
+}
+
 async function main() {
   let stats;
   try {
@@ -1211,9 +1622,9 @@ async function main() {
   const gifBuf = encodeAnimatedGIF(frames, LOGICAL_SIZE, SCALE, palette);
   fs.writeFileSync(path.join(OUT_DIR, "tea.gif"), gifBuf);
 
-  // Representative mid-ripple still frame
-  const dropStartIdx = frames.findIndex((f) => f.isDrop);
-  const stillIdx = Math.min(frames.length - 1, Math.max(0, dropStartIdx + 19));
+  const drop1Start = frames.findIndex((f) => f.dropId === 1);
+  const drop2Start = frames.findIndex((f) => f.dropId === 2);
+  const stillIdx = Math.min(frames.length - 1, Math.max(0, drop1Start + 18));
   const outW = LOGICAL_SIZE * SCALE;
   const outH = LOGICAL_SIZE * SCALE;
   const stillScaled = upscaleRect(
@@ -1231,6 +1642,30 @@ async function main() {
     outH
   );
   fs.writeFileSync(path.join(OUT_DIR, "tea.png"), pngBuf);
+
+  if (process.env.PREVIEW_PHYSICS === "1") {
+    // Sheet 1: Drop 1 ripple physics pushing & bobbing the floating leaf
+    writeContactSheet(
+      frames,
+      [drop1Start + 8, drop1Start + 13, drop1Start + 18, drop1Start + 24, drop1Start + 32],
+      palette,
+      path.join(OUT_DIR, "physics-ripple-push.png")
+    );
+    // Sheet 2: Drop 2 direct hit -> sink underwater -> pop back up!
+    writeContactSheet(
+      frames,
+      [
+        drop2Start + 9,  // drop falling right toward leaf
+        drop2Start + 13, // direct splash impact
+        drop2Start + 17, // leaf sinking underwater
+        drop2Start + 20, // deeply submerged beneath pale tea
+        drop2Start + 24, // popping back up with spark + micro-ripple!
+        drop2Start + 31, // settled & bobbing with expanding pop-ripple
+      ],
+      palette,
+      path.join(OUT_DIR, "physics-direct-sink-pop.png")
+    );
+  }
 
   const fillPct = Math.min(
     100,
