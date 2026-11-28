@@ -6,11 +6,11 @@
  * serene, top-down pixel-art teacup surrounded by lush green tea leaves:
  *   - Yearly contributions -> Cup tea fill level & surrounding leaf lushness
  *   - Top languages        -> Tea cultivar infusion tint & tiny blossom buds
- *   - Contribution streak  -> Swirling steeped tea leaves & subtle rim sheen
- *   - Recent activity      -> Falling water-drop cadence, ripples & warm steam
+ *   - Contribution streak  -> Swirling steeped tea leaves & gentle currents
+ *   - Recent activity      -> Warm pixel steam & ripple shimmer
  *
- * Outputs a seamless looping pixel-art GIF (tea.gif) and still PNG (tea.png)
- * with zero external npm dependencies.
+ * Water drops fall organically every ~30–55 seconds (never more than 60s)
+ * with silky-smooth ripple physics and compact delta-encoded GIF89a output.
  */
 
 import fs from "node:fs";
@@ -25,8 +25,6 @@ const YEAR = Number(process.env.TARGET_YEAR || new Date().getUTCFullYear());
 
 const LOGICAL_SIZE = 128;
 const SCALE = 3; // 384 x 384 crisp upscaled pixels
-const FRAMES = 48;
-const FRAME_DELAY_CS = 7; // 70ms per frame (~14.3 fps, ~3.36s seamless loop)
 
 // 4x4 Bayer matrix normalized to [-0.5, 0.5] for crisp retro pixel dithering
 const BAYER4 = [
@@ -39,14 +37,13 @@ const BAYER4 = [
 // Language-driven tea cultivar palettes (all anchored in the serene green-tea aesthetic)
 const CULTIVARS = {
   sencha: {
-    // Classic pale matcha/green tea (closest to reference image)
     tea: [
-      [164, 179, 120], // deep edge shadow
-      [194, 205, 152], // soft crescent shadow
-      [216, 223, 178], // mid pale tea
-      [232, 236, 198], // bright creamy tea
-      [244, 246, 220], // lit center highlight
-      [252, 253, 240], // glossy meniscus specular
+      [164, 179, 120],
+      [194, 205, 152],
+      [216, 223, 178],
+      [232, 236, 198],
+      [244, 246, 220],
+      [252, 253, 240],
     ],
     blossom: [
       [247, 244, 230],
@@ -54,7 +51,6 @@ const CULTIVARS = {
     ],
   },
   hojicha: {
-    // Warm honey-green roasted tea (Java / Rust / C++)
     tea: [
       [168, 174, 116],
       [199, 202, 148],
@@ -69,7 +65,6 @@ const CULTIVARS = {
     ],
   },
   gyokuro: {
-    // Rich jade-green shade tea (Python / Shell / Go)
     tea: [
       [148, 176, 118],
       [180, 204, 150],
@@ -84,7 +79,6 @@ const CULTIVARS = {
     ],
   },
   jasmine: {
-    // Pale celadon-gold floral tea (JavaScript / TypeScript / Web)
     tea: [
       [166, 182, 126],
       [196, 208, 158],
@@ -114,106 +108,90 @@ function pickCultivar(topLanguages) {
   return "sencha";
 }
 
-function buildPalette(cultivarKey, hasGoldenSheen) {
+function buildPalette(cultivarKey) {
   const cultivar = CULTIVARS[cultivarKey] || CULTIVARS.sencha;
-  // Index 0 = transparent (rendered as [0,0,0] in color table, marked transparent in GCE)
   const colors = [
     [0, 0, 0], // 0: transparent
 
     // 1..7: Botanical tea leaf ramp (outline -> sunlit vein)
-    [31, 52, 20], // 1: deep forest outline
-    [48, 82, 30], // 2: dark leaf shadow
-    [70, 112, 41], // 3: rich leaf mid-dark
-    [96, 142, 52], // 4: fresh leaf green
-    [125, 171, 68], // 5: sunlit leaf green
-    [158, 199, 94], // 6: bright sage highlight
-    [192, 222, 130], // 7: pale vein / dew tip
+    [31, 52, 20],
+    [48, 82, 30],
+    [70, 112, 41],
+    [96, 142, 52],
+    [125, 171, 68],
+    [158, 199, 94],
+    [192, 222, 130],
 
     // 8..10: Organic twigs
-    [72, 56, 40], // 8: twig dark
-    [104, 83, 60], // 9: twig mid
-    [134, 110, 82], // 10: twig light
+    [72, 56, 40],
+    [104, 83, 60],
+    [134, 110, 82],
 
     // 11..18: Warm porcelain ceramic cup ramp
-    [98, 92, 84], // 11: crisp outer outline (reads cleanly on dark & light GitHub)
-    [146, 139, 128], // 12: deep recessed inner wall shadow
-    [176, 169, 157], // 13: inner wall shadow
-    [204, 197, 185], // 14: ceramic shadow
-    [226, 221, 211], // 15: warm ceramic midtone
-    [241, 238, 231], // 16: soft ivory porcelain
-    [251, 250, 247], // 17: bright porcelain
-    [255, 255, 255], // 18: pure white rim specular
+    [98, 92, 84],
+    [146, 139, 128],
+    [176, 169, 157],
+    [204, 197, 185],
+    [226, 221, 211],
+    [241, 238, 231],
+    [251, 250, 247],
+    [255, 255, 255],
 
-    // 19..24: Green tea liquid ramp (6 smooth steps from cultivar)
+    // 19..24: Green tea liquid ramp (6 smooth steps)
     ...cultivar.tea,
 
     // 25..29: Falling water drop & splash highlights
-    [66, 132, 102], // 25: drop outline
-    [118, 196, 156], // 26: drop mid-shadow
-    [174, 230, 200], // 27: drop aqua-mint body
-    [224, 248, 236], // 28: drop bright core
-    [255, 255, 255], // 29: drop specular glint
+    [66, 132, 102],
+    [118, 196, 156],
+    [174, 230, 200],
+    [224, 248, 236],
+    [255, 255, 255],
 
-    // 30..32: Subtle rim glaze / streak accent (warm gold when on a streak, else ivory)
-    ...(hasGoldenSheen
-      ? [
-          [184, 152, 76], // 30: antique gold shadow
-          [222, 192, 112], // 31: warm gold accent
-          [248, 230, 168], // 32: bright gold glint
-        ]
-      : [
-          [204, 197, 185],
-          [226, 221, 211],
-          [246, 243, 237],
-        ]),
+    // 30..32: Soft highlights
+    [204, 197, 185],
+    [226, 221, 211],
+    [246, 243, 237],
 
-    // 33..34: Delicate botanical blossom buds (language accent)
+    // 33..34: Delicate botanical blossom buds
     ...cultivar.blossom,
 
-    // 35..36: Soft steam & floating steeped tea flecks
-    [238, 242, 232], // 35: warm steam wisp
-    [114, 148, 72], // 36: floating steeped leaf fleck
+    // 35..36: Warm steam wisp & steeped leaf fleck
+    [238, 242, 232],
+    [114, 148, 72],
   ];
 
-  // Pad to 64 entries (2^6) for compact 6-bit GIF color table
   while (colors.length < 64) {
     colors.push([0, 0, 0]);
   }
   return colors;
 }
 
-// Surrounding tea leaves arranged organically around the cup (faithful to reference image!)
-// Angles in degrees: 0 = right (handle), -90 = top, 180 = left, 90 = bottom
+// Surrounding tea leaves arranged organically around the cup (faithful to reference image)
 const LEAF_LAYOUT = [
-  // Core lush leaves (visible even early in the year)
-  { angle: -152, dist: 31, len: 26, wid: 10.5, curve: 0.16, layer: 1, minFill: 0.0, phase: 0.2 }, // big top-left
-  { angle: -102, dist: 31, len: 22, wid: 8.5, curve: -0.14, layer: 1, minFill: 0.0, phase: 1.1 }, // top-center-right
-  { angle: -24, dist: 31, len: 24, wid: 9.8, curve: -0.16, layer: 1, minFill: 0.0, phase: 2.0 }, // upper-right above handle
-  { angle: 152, dist: 30, len: 22, wid: 9.0, curve: -0.12, layer: 1, minFill: 0.0, phase: 3.1 }, // lower-left
-  { angle: 56, dist: 31, len: 25, wid: 9.5, curve: 0.14, layer: 1, minFill: 0.0, phase: 4.3 }, // big lower-right
+  { angle: -152, dist: 31, len: 26, wid: 10.5, curve: 0.16, layer: 1, minFill: 0.0, phase: 0.2 },
+  { angle: -102, dist: 31, len: 22, wid: 8.5, curve: -0.14, layer: 1, minFill: 0.0, phase: 1.1 },
+  { angle: -24, dist: 31, len: 24, wid: 9.8, curve: -0.16, layer: 1, minFill: 0.0, phase: 2.0 },
+  { angle: 152, dist: 30, len: 22, wid: 9.0, curve: -0.12, layer: 1, minFill: 0.0, phase: 3.1 },
+  { angle: 56, dist: 31, len: 25, wid: 9.5, curve: 0.14, layer: 1, minFill: 0.0, phase: 4.3 },
 
-  // Secondary tier leaves (grow in as yearly contributions climb)
-  { angle: -124, dist: 31, len: 18, wid: 6.8, curve: 0.18, layer: 0, minFill: 0.1, phase: 0.8 }, // top-left small
-  { angle: -172, dist: 30, len: 19, wid: 7.0, curve: -0.08, layer: 0, minFill: 0.12, phase: 1.7 }, // mid-left upper
-  { angle: 174, dist: 30, len: 16, wid: 6.2, curve: 0.1, layer: 0, minFill: 0.18, phase: 2.6 }, // mid-left lower
-  { angle: 18, dist: 31, len: 20, wid: 7.4, curve: 0.1, layer: 0, minFill: 0.15, phase: 3.8 }, // right below handle
-  { angle: 34, dist: 31, len: 21, wid: 7.2, curve: -0.12, layer: 1, minFill: 0.22, phase: 4.9 }, // lower-right mid
-  { angle: 78, dist: 31, len: 18, wid: 6.8, curve: -0.14, layer: 0, minFill: 0.25, phase: 5.5 }, // bottom
+  { angle: -124, dist: 31, len: 18, wid: 6.8, curve: 0.18, layer: 0, minFill: 0.1, phase: 0.8 },
+  { angle: -172, dist: 30, len: 19, wid: 7.0, curve: -0.08, layer: 0, minFill: 0.12, phase: 1.7 },
+  { angle: 174, dist: 30, len: 16, wid: 6.2, curve: 0.1, layer: 0, minFill: 0.18, phase: 2.6 },
+  { angle: 18, dist: 31, len: 20, wid: 7.4, curve: 0.1, layer: 0, minFill: 0.15, phase: 3.8 },
+  { angle: 34, dist: 31, len: 21, wid: 7.2, curve: -0.12, layer: 1, minFill: 0.22, phase: 4.9 },
+  { angle: 78, dist: 31, len: 18, wid: 6.8, curve: -0.14, layer: 0, minFill: 0.25, phase: 5.5 },
 
-  // Full-bloom lush foliage (unlocks at higher yearly contribution levels)
-  { angle: -82, dist: 31, len: 14, wid: 5.2, curve: -0.18, layer: 0, minFill: 0.35, phase: 0.5 }, // tiny top-right sprout
-  { angle: -8, dist: 31, len: 19, wid: 7.5, curve: 0.08, layer: 0, minFill: 0.42, phase: 2.3 }, // tucked behind handle
-  { angle: 44, dist: 32, len: 22, wid: 6.8, curve: 0.16, layer: 0, minFill: 0.52, phase: 4.1 }, // extended lower-right
-  { angle: 132, dist: 32, len: 13, wid: 4.8, curve: 0.2, layer: 0, minFill: 0.62, phase: 3.4 }, // baby sprout bottom-left
+  { angle: -82, dist: 31, len: 14, wid: 5.2, curve: -0.18, layer: 0, minFill: 0.35, phase: 0.5 },
+  { angle: -8, dist: 31, len: 19, wid: 7.5, curve: 0.08, layer: 0, minFill: 0.42, phase: 2.3 },
+  { angle: 44, dist: 32, len: 22, wid: 6.8, curve: 0.16, layer: 0, minFill: 0.52, phase: 4.1 },
+  { angle: 132, dist: 32, len: 13, wid: 4.8, curve: 0.2, layer: 0, minFill: 0.62, phase: 3.4 },
 ];
 
-// Delicate brown twigs like the reference image (top-left & bottom-left)
 const TWIGS = [
   { startAngle: -115, len: 18, bend: 0.22, forkAt: 0.55, forkAngle: 0.45, phase: 0.9 },
   { startAngle: 164, len: 17, bend: -0.18, forkAt: 0.5, forkAngle: -0.5, phase: 3.0 },
 ];
 
-// Tiny pixel blossom buds nestled near leaves (colored by top languages)
 const BLOSSOM_SPOTS = [
   { angle: -135, dist: 36, minFill: 0.2, phase: 0.6 },
   { angle: 26, dist: 37, minFill: 0.45, phase: 3.9 },
@@ -302,7 +280,6 @@ async function fetchGitHubProfileStats(username, token, year) {
     }
   }
 
-  // Current streak counting backwards from latest day (allow today to be 0 if yesterday > 0)
   let currentStreak = 0;
   for (let i = days.length - 1; i >= 0; i--) {
     if (days[i].count > 0) {
@@ -314,10 +291,8 @@ async function fetchGitHubProfileStats(username, token, year) {
     }
   }
 
-  // Recent 7-day activity
   const recent7 = days.slice(-7).reduce((sum, d) => sum + d.count, 0);
 
-  // Aggregate language sizes across non-fork owned repos
   const langTotals = new Map();
   for (const repo of user?.repositories?.nodes || []) {
     for (const edge of repo?.languages?.edges || []) {
@@ -357,8 +332,21 @@ function buildSampleStats() {
 }
 
 /**
- * Draws a crisp 1px Bresenham line into an indexed pixel buffer.
+ * Deterministic PRNG seeded by today's date + contributions so each daily build
+ * gets natural, varied drop intervals (always between 30s and 56s, never >60s).
  */
+function makeSeededRng(seedStr) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < seedStr.length; i++) {
+    h ^= seedStr.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return () => {
+    h = (Math.imul(h, 1664525) + 1013904223) >>> 0;
+    return h / 4294967296;
+  };
+}
+
 function drawLine(buf, x0, y0, x1, y1, colorIdx) {
   x0 = Math.round(x0);
   y0 = Math.round(y0);
@@ -395,10 +383,6 @@ function setPx(buf, x, y, colorIdx) {
   }
 }
 
-/**
- * Renders one organic pointed pixel-art tea leaf with outline, directional
- * shading, central midrib, and diagonal veins.
- */
 function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
   const ang = (leaf.angle * Math.PI) / 180 + swayRad;
   const cosA = Math.cos(ang);
@@ -410,28 +394,24 @@ function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
   const wid = leaf.wid * growthScale;
   if (len < 5) return;
 
-  // Bounding box
   const pad = Math.ceil(len + wid + 4);
   const minX = Math.max(0, Math.floor(bx - pad));
   const maxX = Math.min(LOGICAL_SIZE - 1, Math.ceil(bx + pad));
   const minY = Math.max(0, Math.floor(by - pad));
   const maxY = Math.min(LOGICAL_SIZE - 1, Math.ceil(by + pad));
 
-  // First pass: leaf interior mask (store local u, v, halfW for crisp outline + veins)
-  const inside = new Uint8Array((maxX - minX + 1) * (maxY - minY + 1));
   const bw = maxX - minX + 1;
+  const inside = new Uint8Array(bw * (maxY - minY + 1));
 
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
       const rx = x - bx;
       const ry = y - by;
-      const u = (rx * cosA + ry * sinA) / len; // 0 (base) .. 1 (tip)
+      const u = (rx * cosA + ry * sinA) / len;
       if (u < 0 || u > 1) continue;
       const vRaw = -rx * sinA + ry * cosA;
-      // Gentle natural arch along the leaf spine
       const spineV = Math.sin(u * Math.PI) * leaf.curve * len;
       const v = vRaw - spineV;
-      // Pointed botanical tea-leaf silhouette: wider near 0.38, tapered tip
       const halfW = wid * Math.pow(Math.sin(Math.pow(u, 0.78) * Math.PI), 0.85);
       if (Math.abs(v) <= halfW) {
         inside[(y - minY) * bw + (x - minX)] = 1;
@@ -444,7 +424,6 @@ function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
       const idx = (y - minY) * bw + (x - minX);
       if (!inside[idx]) continue;
 
-      // Check 4-neighbors for crisp 1px pixel-art outline
       const isEdge =
         x === minX ||
         x === maxX ||
@@ -456,7 +435,7 @@ function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
         !inside[idx + bw];
 
       if (isEdge) {
-        buf[y * LOGICAL_SIZE + x] = 1; // deep forest outline
+        buf[y * LOGICAL_SIZE + x] = 1;
         continue;
       }
 
@@ -467,17 +446,13 @@ function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
       const spineV = Math.sin(u * Math.PI) * leaf.curve * len;
       const v = vRaw - spineV;
       const halfW = Math.max(0.5, wid * Math.pow(Math.sin(Math.pow(u, 0.78) * Math.PI), 0.85));
-      const vn = v / halfW; // -1 .. +1 across leaf blade
+      const vn = v / halfW;
 
-      // Global top-left sunlight (-0.65, -0.75)
       const light = (-(x - cx) * 0.55 - (y - cy) * 0.65) / 60;
-      // Folded leaf blade: one half catches light, other half sits in subtle shadow
-      const sideLight = (v * (-sinA * -0.6 + cosA * -0.8) > 0 ? 0.14 : -0.14);
-      // Darker where leaf tucks under the ceramic cup
+      const sideLight = v * (-sinA * -0.6 + cosA * -0.8) > 0 ? 0.14 : -0.14;
       const distFromCup = Math.hypot(x - cx, y - cy);
       const cupShadow = distFromCup < 36 ? -0.32 * (1 - Math.max(0, distFromCup - 30) / 6) : 0;
 
-      // Central midrib & diagonal secondary veins
       const isMidrib = Math.abs(v) < 0.75 && u > 0.08 && u < 0.88;
       const veinCoord = (u * 5.2 - Math.abs(vn) * 1.15) % 1;
       const isVein =
@@ -492,7 +467,6 @@ function drawTeaLeaf(buf, cx, cy, leaf, growthScale, swayRad) {
       if (isMidrib) shade += 0.2;
       else if (isVein) shade -= 0.16;
 
-      // Crisp Bayer dithering across 5 green shades (2..6), plus tip vein highlight (7)
       const dither = BAYER4[y & 3][x & 3] * 0.15;
       const level = Math.max(0, Math.min(5, Math.round((shade + dither) * 4.5)));
       buf[y * LOGICAL_SIZE + x] = 2 + level;
@@ -514,7 +488,6 @@ function drawTwig(buf, cx, cy, twig, swayRad) {
   drawLine(buf, x0, y0, xm, ym, 8);
   drawLine(buf, xm, ym, x1, y1, 9);
   drawLine(buf, xm, ym, xf, yf, 9);
-  // Subtle sunlit twig highlight pixel
   setPx(buf, (x0 + xm) / 2, (y0 + ym) / 2 - 1, 10);
 }
 
@@ -522,7 +495,6 @@ function drawBlossomBud(buf, cx, cy, spot, swayRad) {
   const ang = (spot.angle * Math.PI) / 180 + swayRad;
   const bx = Math.round(cx + Math.cos(ang) * spot.dist);
   const by = Math.round(cy + Math.sin(ang) * spot.dist);
-  // Tiny crisp 3x3 pixel tea flower bud with dark calyx base
   setPx(buf, bx, by + 1, 1);
   setPx(buf, bx - 1, by, 34);
   setPx(buf, bx + 1, by, 34);
@@ -531,29 +503,31 @@ function drawBlossomBud(buf, cx, cy, spot, swayRad) {
 }
 
 /**
- * Renders a single frame `f` (0..FRAMES-1) into a LOGICAL_SIZE x LOGICAL_SIZE indexed buffer.
+ * Renders a single scene frame at `ambientPhase` (0..1 continuous tea/leaf motion)
+ * and optional active water drop `{ phase, ix, iy }` (phase 0..1 across ~2.5s drop event).
  */
-function renderFrame(f, stats) {
-  const buf = new Uint8Array(LOGICAL_SIZE * LOGICAL_SIZE); // 0 = transparent
-  const t = f / FRAMES; // 0 .. <1
+function renderScene(ambientPhase, leafSwayAmp, activeDrop, frameIdx, stats) {
+  const buf = new Uint8Array(LOGICAL_SIZE * LOGICAL_SIZE);
   const tau = Math.PI * 2;
 
-  const cx = 61; // slightly left of 64 to balance right ceramic handle
-  const cy = 68; // room above for the falling water drop
+  const cx = 61;
+  const cy = 68;
 
-  // Contribution-driven fill level (0..1)
   const rawFill = Math.min(1, stats.totalContributions / YEARLY_GOAL);
-  // Gentle perceptual curve so early activity is visibly rewarding while 365+ fills to the brim
-  const fillLevel = stats.totalContributions <= 0 ? 0 : Math.min(1, 0.14 + 0.86 * Math.pow(rawFill, 0.85));
+  const fillLevel =
+    stats.totalContributions <= 0
+      ? 0
+      : Math.min(1, 0.14 + 0.86 * Math.pow(rawFill, 0.85));
 
-  // Recent activity drives drop frequency (1 drop/loop calm, 2 drops/loop lively) & steam
-  const livelyDrops = stats.recent7 >= 10 ? 2 : 1;
   const steamIntensity = Math.min(1, 0.35 + stats.recent7 / 20);
-  const streakFactor = Math.min(1, Math.max(stats.currentStreak, stats.longestStreak * 0.5) / 14);
+  const streakFactor = Math.min(
+    1,
+    Math.max(stats.currentStreak, stats.longestStreak * 0.5) / 14
+  );
 
-  // 1. Draw delicate twigs & lush surrounding tea leaves (back layer -> front layer)
+  // 1. Twigs & lush surrounding tea leaves
   for (const twig of TWIGS) {
-    const sway = Math.sin(t * tau + twig.phase) * 0.035;
+    const sway = Math.sin(ambientPhase * tau + twig.phase) * leafSwayAmp;
     drawTwig(buf, cx, cy, twig, sway);
   }
 
@@ -561,78 +535,52 @@ function renderFrame(f, stats) {
     for (const leaf of LEAF_LAYOUT) {
       if (leaf.layer !== layer) continue;
       if (rawFill < leaf.minFill) continue;
-      // Smoothly scale newly unlocked leaves from 0.72 -> 1.0 as contributions grow
       const growth = Math.min(1, 0.78 + (rawFill - leaf.minFill) * 0.65);
-      const sway = Math.sin(t * tau + leaf.phase) * 0.032;
+      const sway = Math.sin(ambientPhase * tau + leaf.phase) * leafSwayAmp;
       drawTeaLeaf(buf, cx, cy, leaf, growth, sway);
     }
   }
 
-  // Tiny botanical blossom buds (language accent)
   for (const spot of BLOSSOM_SPOTS) {
     if (rawFill >= spot.minFill) {
-      const sway = Math.sin(t * tau + spot.phase) * 0.035;
+      const sway = Math.sin(ambientPhase * tau + spot.phase) * leafSwayAmp;
       drawBlossomBud(buf, cx, cy, spot, sway);
     }
   }
 
-  // 2. Draw right ceramic teacup handle (3 o'clock, matching reference image!)
+  // 2. Right ceramic handle
   const hx0 = cx + 29;
   const hx1 = cx + 43;
   const hyMid = cy;
   for (let y = hyMid - 5; y <= hyMid + 5; y++) {
     for (let x = hx0; x <= hx1; x++) {
       const dy = y - hyMid;
-      // Tapered porcelain handle silhouette with softly rounded right tip
       const tipDist = Math.hypot((x - (hx1 - 3.5)) * 0.9, dy);
       const insideHandle = x <= hx1 - 3.5 ? Math.abs(dy) <= 3.6 : tipDist <= 3.6;
       if (!insideHandle) continue;
 
-      const isBorder =
-        x <= hx1 - 3.5 ? Math.abs(dy) >= 2.7 : tipDist >= 2.65;
-      if (isBorder) {
-        buf[y * LOGICAL_SIZE + x] = 11; // crisp porcelain outline
-      } else if (dy <= -1.2) {
-        buf[y * LOGICAL_SIZE + x] = 18; // bright top highlight
-      } else if (dy <= 0.6) {
-        buf[y * LOGICAL_SIZE + x] = 16; // ivory porcelain body
-      } else if (dy <= 1.8) {
-        buf[y * LOGICAL_SIZE + x] = 14; // warm ceramic underside shadow
-      } else {
-        buf[y * LOGICAL_SIZE + x] = 13; // deep underside
-      }
+      const isBorder = x <= hx1 - 3.5 ? Math.abs(dy) >= 2.7 : tipDist >= 2.65;
+      if (isBorder) buf[y * LOGICAL_SIZE + x] = 11;
+      else if (dy <= -1.2) buf[y * LOGICAL_SIZE + x] = 18;
+      else if (dy <= 0.6) buf[y * LOGICAL_SIZE + x] = 16;
+      else if (dy <= 1.8) buf[y * LOGICAL_SIZE + x] = 14;
+      else buf[y * LOGICAL_SIZE + x] = 13;
     }
   }
 
-  // 3. Draw top-down white ceramic teacup & dynamic tea level!
+  // 3. Top-down white ceramic teacup & dynamic tea level
   const R_OUTER = 32.2;
   const R_RIM_INNER = 27.6;
-  // Tea surface radius expands from 12.5 (low) to 26.8 (brim full, matching reference image!)
-  const R_TEA = fillLevel <= 0 ? 0 : 12.5 + fillLevel * (R_RIM_INNER - 0.8 - 12.5);
-
-  // Precompute active water drops & ripples for this frame
+  const R_TEA =
+    fillLevel <= 0 ? 0 : 12.5 + fillLevel * (R_RIM_INNER - 0.8 - 12.5);
   const DROP_IMPACT = 0.34;
-  const drops = [];
-  for (let k = 0; k < livelyDrops; k++) {
-    // Each drop occupies a full seamless cycle offset by k / livelyDrops
-    const phase = (t + k / livelyDrops) % 1;
-    // 0.00..0.34: falling from top (y=7) down to cup center (cy)
-    // 0.34..0.46: splash crown
-    // 0.34..0.98: expanding concentric ripples across tea surface
-    drops.push({
-      phase,
-      // Slightly offset landing point for second drop so it feels organic
-      ix: cx + (k === 0 ? 0 : 2),
-      iy: cy + (k === 0 ? 0 : -2),
-    });
-  }
 
-  // Orbiting miniature steeped tea leaves (streak-driven gentle circular current, like git-koi!)
-  const leafCount = fillLevel <= 0 ? 0 : Math.min(3, 1 + Math.floor(streakFactor * 2.5));
+  const leafCount =
+    fillLevel <= 0 ? 0 : Math.min(3, 1 + Math.floor(streakFactor * 2.5));
   const steepedLeaves = [];
   for (let i = 0; i < leafCount; i++) {
     const orbitR = R_TEA * (0.34 + 0.19 * i);
-    const orbitA = t * tau + i * 2.2;
+    const orbitA = ambientPhase * tau + i * 2.2;
     steepedLeaves.push({
       x: cx + Math.cos(orbitA) * orbitR,
       y: cy + Math.sin(orbitA) * orbitR,
@@ -649,66 +597,64 @@ function renderFrame(f, stats) {
 
       const dither = BAYER4[y & 3][x & 3];
 
-      // Crisp outer ceramic pixel outline
       if (r >= R_OUTER - 1.15) {
         buf[y * LOGICAL_SIZE + x] = 11;
         continue;
       }
 
-      // Outer white ceramic rim (R_RIM_INNER .. R_OUTER)
       if (r >= R_RIM_INNER) {
-        const rimPos = (r - R_RIM_INNER) / (R_OUTER - R_RIM_INNER); // 0 inner .. 1 outer
-        // Top-left lighting matches reference image
+        const rimPos = (r - R_RIM_INNER) / (R_OUTER - R_RIM_INNER);
         const dirLight = (-dx * 0.55 - dy * 0.72) / R_OUTER;
         let shade = 0.78 + dirLight * 0.22;
-        if (rimPos < 0.25) shade -= 0.12; // subtle inner lip curve
+        if (rimPos < 0.25) shade -= 0.12;
         else if (rimPos > 0.78) shade -= 0.08;
-
-        const idx = Math.max(14, Math.min(18, Math.round(14 + (shade + dither * 0.14) * 4.2)));
+        const idx = Math.max(
+          14,
+          Math.min(18, Math.round(14 + (shade + dither * 0.14) * 4.2))
+        );
         buf[y * LOGICAL_SIZE + x] = idx;
         continue;
       }
 
-      // Recessed inner porcelain cup wall (between R_TEA and R_RIM_INNER)
       if (r > R_TEA) {
-        // Depth increases as r decreases from R_RIM_INNER down toward the cup bottom
-        const depth = (R_RIM_INNER - r) / R_RIM_INNER; // 0 at rim .. 1 at center
-        // Upper-left inner wall sits in deeper shadow under the rim; lower-right catches soft light
+        const depth = (R_RIM_INNER - r) / R_RIM_INNER;
         const wallLight = (dx * 0.52 + dy * 0.62) / R_RIM_INNER;
         const shade = 0.64 - depth * 0.52 + wallLight * 0.28;
-        const idx = Math.max(12, Math.min(17, Math.round(12 + (shade + dither * 0.16) * 5.0)));
+        const idx = Math.max(
+          12,
+          Math.min(17, Math.round(12 + (shade + dither * 0.16) * 5.0))
+        );
         buf[y * LOGICAL_SIZE + x] = idx;
         continue;
       }
 
-      // Inside the pale green tea surface (r <= R_TEA)!
-      const rn = r / Math.max(1, R_TEA); // 0 center .. 1 meniscus edge
+      const rn = r / Math.max(1, R_TEA);
       const ang = Math.atan2(dy, dx);
 
-      // Base creamy pale-green tea shading (matching the exact curved upper-left shadow
-      // and warm luminous lower-right center of the user's reference image!)
       const sunDot = (dx * 0.55 + dy * 0.45) / Math.max(1, R_TEA);
       let teaVal = 0.62 + sunDot * 0.22 - Math.pow(rn, 2.2) * 0.34;
 
-      // Soft upper-left inner rim shadow cast onto the tea surface (iconic detail from reference!)
-      const upperLeftShadow = Math.max(0, (-dx * 0.72 - dy * 0.68) / Math.max(1, R_TEA));
+      const upperLeftShadow = Math.max(
+        0,
+        (-dx * 0.72 - dy * 0.68) / Math.max(1, R_TEA)
+      );
       if (rn > 0.52) {
         teaVal -= upperLeftShadow * (rn - 0.52) * 0.85;
       }
 
-      // Gentle swirling tea aroma current (subtle harmonic wave rotating slowly like git-koi!)
       const swirl =
-        Math.sin(ang * 2 - t * tau + rn * 4.2) * (0.04 + streakFactor * 0.055) * (1 - rn * 0.5);
+        Math.sin(ang * 2 - ambientPhase * tau + rn * 4.2) *
+        (0.04 + streakFactor * 0.055) *
+        (1 - rn * 0.5);
       teaVal += swirl;
 
-      // Expanding concentric pixel ripples from each falling water drop!
       let rippleSpecular = 0;
-      for (const drop of drops) {
-        if (drop.phase >= DROP_IMPACT && drop.phase <= 0.98) {
-          const rp = (drop.phase - DROP_IMPACT) / (0.98 - DROP_IMPACT); // 0 .. 1
-          const dImpact = Math.hypot(x - drop.ix, y - drop.iy);
+      if (activeDrop) {
+        const dp = activeDrop.phase;
+        if (dp >= DROP_IMPACT && dp <= 0.98) {
+          const rp = (dp - DROP_IMPACT) / (0.98 - DROP_IMPACT);
+          const dImpact = Math.hypot(x - activeDrop.ix, y - activeDrop.iy);
           const maxR = R_TEA * 1.05;
-          // Primary ripple wave + trailing secondary harmonic wave
           const wave1R = rp * maxR;
           const wave2R = Math.max(0, (rp - 0.16) * maxR * 0.92);
           const fade = Math.pow(1 - rp, 1.05);
@@ -716,7 +662,6 @@ function renderFrame(f, stats) {
           const dist1 = dImpact - wave1R;
           if (Math.abs(dist1) < 2.6) {
             const waveHeight = Math.cos((dist1 / 2.6) * Math.PI * 0.5);
-            // Leading edge brightens, trailing trough darkens for genuine 3D liquid pixel ripple!
             teaVal += (dist1 > 0 ? 0.38 : -0.32) * waveHeight * fade;
             if (dist1 > -0.3 && dist1 < 1.2 && fade > 0.16) {
               rippleSpecular = Math.max(rippleSpecular, waveHeight * fade);
@@ -725,7 +670,8 @@ function renderFrame(f, stats) {
 
           if (rp > 0.16) {
             const dist2 = dImpact - wave2R;
-            const fade2 = Math.pow(Math.max(0, 1 - (rp - 0.16) / 0.84), 1.15) * 0.72;
+            const fade2 =
+              Math.pow(Math.max(0, 1 - (rp - 0.16) / 0.84), 1.15) * 0.72;
             if (Math.abs(dist2) < 2.0) {
               const w2 = Math.cos((dist2 / 2.0) * Math.PI * 0.5);
               teaVal += (dist2 > 0 ? 0.26 : -0.22) * w2 * fade2;
@@ -733,11 +679,10 @@ function renderFrame(f, stats) {
           }
         }
 
-        // Converging pixel shadow on the tea surface while the drop is falling overhead!
-        if (drop.phase > 0.04 && drop.phase < DROP_IMPACT) {
-          const fp = drop.phase / DROP_IMPACT; // 0 .. 1
-          const shX = drop.ix + (1 - fp) * 4;
-          const shY = drop.iy + (1 - fp) * 5;
+        if (dp > 0.04 && dp < DROP_IMPACT) {
+          const fp = dp / DROP_IMPACT;
+          const shX = activeDrop.ix + (1 - fp) * 4;
+          const shY = activeDrop.iy + (1 - fp) * 5;
           const shR = 1.4 + (1 - fp) * 1.4;
           if (Math.hypot(x - shX, y - shY) < shR) {
             teaVal -= 0.24 * (0.35 + fp * 0.65);
@@ -745,16 +690,16 @@ function renderFrame(f, stats) {
         }
       }
 
-      // Glossy crescent meniscus highlight along upper-left & right curve (matching reference image!)
-      const isRightMeniscus = rn > 0.82 && rn < 0.94 && dx > 0 && Math.abs(ang) < 1.15;
-      const isTopLeftMeniscus = rn > 0.84 && rn < 0.93 && ang < -1.1 && ang > -2.55;
+      const isRightMeniscus =
+        rn > 0.82 && rn < 0.94 && dx > 0 && Math.abs(ang) < 1.15;
+      const isTopLeftMeniscus =
+        rn > 0.84 && rn < 0.93 && ang < -1.1 && ang > -2.55;
       if (isRightMeniscus || isTopLeftMeniscus) {
         teaVal += 0.34;
       }
 
-      // Quantize smoothly with 4x4 Bayer dithering into the 6-step tea ramp (indices 19..24)
       if (rippleSpecular > 0.55) {
-        buf[y * LOGICAL_SIZE + x] = 24; // crisp white ripple glint
+        buf[y * LOGICAL_SIZE + x] = 24;
       } else {
         const teaIdx = Math.max(
           19,
@@ -765,30 +710,26 @@ function renderFrame(f, stats) {
     }
   }
 
-  // 4. Tiny steeped tea leaf slivers drifting gently in the circular current
+  // 4. Steeped tea leaf slivers drifting gently inside the cup
   for (const sl of steepedLeaves) {
     const ux = Math.cos(sl.ang);
     const uy = Math.sin(sl.ang);
-    setPx(buf, sl.x - ux, sl.y - uy, 19); // soft submerged tail
-    setPx(buf, sl.x, sl.y, 36); // mid steeped leaf
-    setPx(buf, sl.x + ux, sl.y + uy, 5); // bright leaf tip
+    setPx(buf, sl.x - ux, sl.y - uy, 19);
+    setPx(buf, sl.x, sl.y, 36);
+    setPx(buf, sl.x + ux, sl.y + uy, 5);
   }
 
-  // 5. Crisp pixel splash crown & falling glistening water drop!
-  for (const drop of drops) {
-    // Falling phase: teardrop descends vertically from y = 7 -> drop.iy with gravity acceleration
-    if (drop.phase >= 0.01 && drop.phase < DROP_IMPACT + 0.005) {
-      const fp = (drop.phase - 0.01) / (DROP_IMPACT - 0.005); // 0 .. 1
-      const yPos = 7 + (drop.iy - 7) * (fp * fp);
-      const xPos = drop.ix;
-
-      // Pixel-art teardrop sprite (gently stretches slightly faster as it nears impact)
-      const stretch = fp > 0.55 ? 1 : 0;
-      const dx = Math.round(xPos);
+  // 5. Falling glistening water drop & splash crown
+  if (activeDrop) {
+    const dp = activeDrop.phase;
+    if (dp >= 0.01 && dp < DROP_IMPACT + 0.005) {
+      const fp = (dp - 0.01) / (DROP_IMPACT - 0.005);
+      const yPos = 7 + (activeDrop.iy - 7) * (fp * fp);
+      const dx = Math.round(activeDrop.ix);
       const dy = Math.round(yPos);
+      const stretch = fp > 0.55 ? 1 : 0;
 
-      // Teardrop outline & glistening mint-aqua body
-      setPx(buf, dx, dy - 4 - stretch, 25); // pointed top tip
+      setPx(buf, dx, dy - 4 - stretch, 25);
       setPx(buf, dx, dy - 3 - stretch, 27);
       setPx(buf, dx - 1, dy - 2 - stretch, 25);
       setPx(buf, dx, dy - 2 - stretch, 28);
@@ -801,7 +742,7 @@ function renderFrame(f, stats) {
       }
 
       setPx(buf, dx - 2, dy - 1, 25);
-      setPx(buf, dx - 1, dy - 1, 29); // bright specular glint
+      setPx(buf, dx - 1, dy - 1, 29);
       setPx(buf, dx, dy - 1, 28);
       setPx(buf, dx + 1, dy - 1, 26);
       setPx(buf, dx + 2, dy - 1, 25);
@@ -818,12 +759,10 @@ function renderFrame(f, stats) {
       setPx(buf, dx, dy + 2, 25);
     }
 
-    // Impact splash crown (3-4 frames of sparkling pixel droplets!)
-    if (drop.phase >= DROP_IMPACT && drop.phase <= DROP_IMPACT + 0.12 && fillLevel > 0) {
-      const sp = (drop.phase - DROP_IMPACT) / 0.12; // 0 .. 1
+    if (dp >= DROP_IMPACT && dp <= DROP_IMPACT + 0.12 && fillLevel > 0) {
+      const sp = (dp - DROP_IMPACT) / 0.12;
       const spread = 2 + sp * 5.8;
       const arcY = -Math.sin(sp * Math.PI) * 5.8;
-      // 4 crisp splashing droplets radiating symmetrically
       const offsets = [
         [-spread, arcY - 1],
         [spread, arcY - 1],
@@ -831,34 +770,34 @@ function renderFrame(f, stats) {
         [spread * 0.55, arcY - 3],
       ];
       for (const [ox, oy] of offsets) {
-        const px = Math.round(drop.ix + ox);
-        const py = Math.round(drop.iy + oy);
-        setPx(buf, px, py, sp < 0.5 ? 29 : 28);
+        setPx(buf, activeDrop.ix + ox, activeDrop.iy + oy, sp < 0.5 ? 29 : 28);
       }
-      // Central rebound bead right after impact
       if (sp > 0.25 && sp < 0.75) {
-        setPx(buf, drop.ix, Math.round(drop.iy - Math.sin((sp - 0.25) * Math.PI * 2) * 3), 29);
+        setPx(
+          buf,
+          activeDrop.ix,
+          activeDrop.iy - Math.sin((sp - 0.25) * Math.PI * 2) * 3,
+          29
+        );
       }
     }
   }
 
-  // 6. Delicate curling pixel steam wisps drifting softly above the warm tea
+  // 6. Gentle curling pixel steam wisps kept inside the cup bounds so calm frames delta-crop cleanly
   if (fillLevel > 0 && steamIntensity > 0.2) {
     const wisps = [
-      { bx: cx - 10, by: cy - 6, phase: 0.0 },
-      { bx: cx + 9, by: cy - 4, phase: 0.5 },
+      { bx: cx - 9, by: cy + 4, phase: 0.0 },
+      { bx: cx + 9, by: cy + 6, phase: 0.5 },
     ];
     for (const w of wisps) {
-      const sp = (t + w.phase) % 1;
-      for (let s = 0; s < 10; s++) {
-        const seg = s / 10;
-        const life = (sp + seg * 0.45) % 1;
-        // Fade cleanly at top and bottom of wisp using pixel-art stippling
+      const sp = (ambientPhase * 3 + w.phase) % 1;
+      for (let s = 0; s < 8; s++) {
+        const life = (sp + (s / 8) * 0.45) % 1;
         if (life < 0.15 || life > 0.85) continue;
-        if ((s + f) % 2 !== 0) continue; // airy, delicate dithered steam
-        const sx = Math.round(w.bx + Math.sin(life * tau * 1.5 + w.phase * tau) * 2.6);
-        const sy = Math.round(w.by - life * 22);
-        if (sy > 4) {
+        if ((s + frameIdx) % 2 !== 0) continue;
+        const sx = Math.round(w.bx + Math.sin(life * tau * 1.5 + w.phase * tau) * 2.2);
+        const sy = Math.round(w.by - life * 18);
+        if (Math.hypot(sx - cx, sy - cy) < R_RIM_INNER - 2) {
           setPx(buf, sx, sy, 35);
         }
       }
@@ -869,15 +808,100 @@ function renderFrame(f, stats) {
 }
 
 /**
- * Nearest-neighbor integer upscaler for razor-sharp pixel art.
+ * Builds the full timeline with 2 organically spaced drops per loop:
+ *   - Brief calm lead-in (~3.5s) so visitors see the serene tea before the first drop
+ *   - Drop 1 (~2.6s at silky 70ms/frame)
+ *   - Organic calm interval 1 (random 30..54 seconds, always <= 60s)
+ *   - Drop 2 (~2.6s at silky 70ms/frame)
+ *   - Organic calm interval 2 (random 30..54 seconds, distinct from interval 1, always <= 60s)
+ *
+ * Returns an array of `{ pixels, delayCs }` frames.
  */
-function upscaleBuffer(src, srcW, srcH, scale) {
-  const dstW = srcW * scale;
-  const dstH = srcH * scale;
+function buildTimeline(stats) {
+  const todaySeed = new Date().toISOString().slice(0, 10);
+  const rng = makeSeededRng(`${USERNAME}-${todaySeed}-${stats.totalContributions}`);
+
+  // Pick two distinct organic intervals between 30s and 54s (each guaranteed <= 60s)
+  const gap1Sec = 30 + Math.floor(rng() * 24); // 30..53s
+  let gap2Sec = 30 + Math.floor(rng() * 24);
+  if (Math.abs(gap2Sec - gap1Sec) < 5) {
+    gap2Sec = gap1Sec > 42 ? gap1Sec - 10 : gap1Sec + 10;
+  }
+
+  const DROP_FRAMES = 36;
+  const DROP_DELAY_CS = 7; // 70ms/frame -> 2.52s silky drop + splash + ripples
+  const CALM_DELAY_CS = 60; // 600ms/frame -> slow, meditative tea swirl & steam
+
+  const leadInSec = 3.0;
+  const dropDurSec = (DROP_FRAMES * DROP_DELAY_CS) / 100; // 2.52s
+  const calm1Sec = Math.max(25, gap1Sec - dropDurSec);
+  const calm2Sec = Math.max(25, gap2Sec - dropDurSec - leadInSec);
+  const totalSec = leadInSec + dropDurSec + calm1Sec + dropDurSec + calm2Sec;
+
+  const events = [];
+  let cursorSec = 0;
+
+  const pushCalmSegment = (durationSec) => {
+    const steps = Math.max(2, Math.round((durationSec * 100) / CALM_DELAY_CS));
+    const stepCs = Math.round((durationSec * 100) / steps);
+    for (let i = 0; i < steps; i++) {
+      events.push({
+        tSec: cursorSec,
+        delayCs: stepCs,
+        drop: null,
+        leafSwayAmp: 0, // leaves stay still during calm stretches for tiny delta frames
+      });
+      cursorSec += stepCs / 100;
+    }
+  };
+
+  const pushDropSegment = (offsetX, offsetY) => {
+    for (let i = 0; i < DROP_FRAMES; i++) {
+      const p = i / (DROP_FRAMES - 1);
+      // Gentle leaf rustle as the drop falls & ripples out (fades back to 0 at start & end)
+      const swayEnvelope = Math.sin(p * Math.PI);
+      events.push({
+        tSec: cursorSec,
+        delayCs: DROP_DELAY_CS,
+        drop: { phase: p, ix: 61 + offsetX, iy: 68 + offsetY },
+        leafSwayAmp: 0.022 * swayEnvelope,
+      });
+      cursorSec += DROP_DELAY_CS / 100;
+    }
+  };
+
+  pushCalmSegment(leadInSec);
+  pushDropSegment(0, 0);
+  pushCalmSegment(calm1Sec);
+  pushDropSegment(2, -2);
+  pushCalmSegment(calm2Sec);
+
+  const actualTotalSec = cursorSec;
+  // 2 full ambient swirl revolutions across the entire loop for a 100% seamless wrap
+  const frames = events.map((ev, idx) => {
+    const ambientPhase = ((ev.tSec / actualTotalSec) * 2) % 1;
+    return {
+      logical: renderScene(ambientPhase, ev.leafSwayAmp, ev.drop, idx, stats),
+      delayCs: ev.delayCs,
+      isDrop: Boolean(ev.drop),
+    };
+  });
+
+  return {
+    frames,
+    gap1Sec,
+    gap2Sec,
+    totalSec: actualTotalSec,
+  };
+}
+
+function upscaleRect(src, srcW, rx, ry, rw, rh, scale) {
+  const dstW = rw * scale;
+  const dstH = rh * scale;
   const dst = new Uint8Array(dstW * dstH);
-  for (let y = 0; y < srcH; y++) {
-    for (let x = 0; x < srcW; x++) {
-      const val = src[y * srcW + x];
+  for (let y = 0; y < rh; y++) {
+    for (let x = 0; x < rw; x++) {
+      const val = src[(ry + y) * srcW + (rx + x)];
       const baseY = y * scale;
       const baseX = x * scale;
       for (let sy = 0; sy < scale; sy++) {
@@ -892,22 +916,21 @@ function upscaleBuffer(src, srcW, srcH, scale) {
 }
 
 /**
- * Minimal, standards-compliant GIF89a LZW encoder with transparency & infinite loop.
+ * Delta-optimized GIF89a LZW encoder with exact disposal 1/2 handling
+ * (zero transparent-pixel trails, compact file size across 80s+ loops).
  */
-function encodeGIF(frames, width, height, palette, delayCs) {
+function encodeAnimatedGIF(timelineFrames, logicalSize, scale, palette) {
+  const width = logicalSize * scale;
+  const height = logicalSize * scale;
   const chunks = [];
   const pushBytes = (...bytes) => chunks.push(Buffer.from(bytes));
   const pushU16 = (v) => chunks.push(Buffer.from([v & 0xff, (v >> 8) & 0xff]));
 
-  // Header
   chunks.push(Buffer.from("GIF89a", "ascii"));
-
-  // Logical Screen Descriptor (64-color global palette -> size field = 5)
   pushU16(width);
   pushU16(height);
-  pushBytes(0xf5, 0x00, 0x00); // GCT flag=1, color res=7, sort=0, size=5 (64 entries)
+  pushBytes(0xf5, 0x00, 0x00); // 64-color global color table
 
-  // Global Color Table (64 * 3 bytes)
   const gct = Buffer.alloc(64 * 3);
   for (let i = 0; i < 64; i++) {
     const [r, g, b] = palette[i] || [0, 0, 0];
@@ -917,14 +940,14 @@ function encodeGIF(frames, width, height, palette, delayCs) {
   }
   chunks.push(gct);
 
-  // NETSCAPE2.0 Application Extension for infinite looping
+  // NETSCAPE2.0 infinite loop
   pushBytes(0x21, 0xff, 0x0b);
   chunks.push(Buffer.from("NETSCAPE2.0", "ascii"));
   pushBytes(0x03, 0x01, 0x00, 0x00, 0x00);
 
-  const minCodeSize = 6; // 64 colors -> 6-bit codes
-  const clearCode = 1 << minCodeSize; // 64
-  const eoiCode = clearCode + 1; // 65
+  const minCodeSize = 6;
+  const clearCode = 1 << minCodeSize;
+  const eoiCode = clearCode + 1;
 
   function lzwCompress(pixels) {
     const out = [];
@@ -977,44 +1000,122 @@ function encodeGIF(frames, width, height, palette, delayCs) {
 
     emit(prefix, codeSize);
     emit(eoiCode, codeSize);
-    if (bitCount > 0) {
-      out.push(bitBuf & 0xff);
-    }
+    if (bitCount > 0) out.push(bitBuf & 0xff);
     return out;
   }
 
-  for (const frame of frames) {
-    // Graphic Control Extension: disposal=2 (restore to transparent), transparent index=0
-    pushBytes(0x21, 0xf9, 0x04, 0x09);
+  // Precompute whether frame `i` must clear the canvas before frame `i + 1` draws
+  // (true whenever any opaque pixel in frame `i` becomes transparent in frame `i + 1`)
+  const n = timelineFrames.length;
+  const needsFullFrame = new Array(n).fill(false);
+  const disposalAfter = new Array(n).fill(1); // 1 = keep, 2 = clear to transparent
+  needsFullFrame[0] = true;
+  disposalAfter[n - 1] = 2; // clean slate before looping back to frame 0
+
+  for (let i = 0; i < n - 1; i++) {
+    const cur = timelineFrames[i].logical;
+    const nxt = timelineFrames[i + 1].logical;
+    let opaqueToTransparent = false;
+    for (let p = 0; p < cur.length; p++) {
+      if (cur[p] !== 0 && nxt[p] === 0) {
+        opaqueToTransparent = true;
+        break;
+      }
+    }
+    if (opaqueToTransparent) {
+      disposalAfter[i] = 2;
+      needsFullFrame[i + 1] = true;
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const cur = timelineFrames[i].logical;
+    const delayCs = timelineFrames[i].delayCs;
+    const disp = disposalAfter[i];
+
+    let rx = 0;
+    let ry = 0;
+    let rw = logicalSize;
+    let rh = logicalSize;
+    let patchLogical = cur;
+
+    if (!needsFullFrame[i]) {
+      const prev = timelineFrames[i - 1].logical;
+      let minX = logicalSize;
+      let minY = logicalSize;
+      let maxX = -1;
+      let maxY = -1;
+
+      for (let y = 0; y < logicalSize; y++) {
+        const row = y * logicalSize;
+        for (let x = 0; x < logicalSize; x++) {
+          if (cur[row + x] !== prev[row + x]) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (maxX < minX) {
+        // Identical logical frame — emit a tiny 1x1 transparent delta patch
+        rx = 0;
+        ry = 0;
+        rw = 1;
+        rh = 1;
+        patchLogical = new Uint8Array(1);
+      } else {
+        rx = minX;
+        ry = minY;
+        rw = maxX - minX + 1;
+        rh = maxY - minY + 1;
+        patchLogical = new Uint8Array(rw * rh);
+        for (let y = 0; y < rh; y++) {
+          const srcRow = (ry + y) * logicalSize + rx;
+          const dstRow = y * rw;
+          for (let x = 0; x < rw; x++) {
+            const v = cur[srcRow + x];
+            patchLogical[dstRow + x] = v === prev[srcRow + x] ? 0 : v;
+          }
+        }
+      }
+    }
+
+    const scaled =
+      rw === logicalSize && rh === logicalSize && patchLogical === cur
+        ? upscaleRect(cur, logicalSize, 0, 0, logicalSize, logicalSize, scale)
+        : upscaleRect(patchLogical, rw, 0, 0, rw, rh, scale);
+
+    // Graphic Control Extension: disposal in bits 2..4, transparent flag = 1
+    const packed = (disp << 2) | 0x01;
+    pushBytes(0x21, 0xf9, 0x04, packed);
     pushU16(delayCs);
     pushBytes(0x00, 0x00);
 
     // Image Descriptor
     pushBytes(0x2c);
-    pushU16(0);
-    pushU16(0);
-    pushU16(width);
-    pushU16(height);
+    pushU16(rx * scale);
+    pushU16(ry * scale);
+    pushU16(rw * scale);
+    pushU16(rh * scale);
     pushBytes(0x00);
 
-    // Image Data (LZW sub-blocks)
+    // Image Data
     pushBytes(minCodeSize);
-    const compressed = lzwCompress(frame);
+    const compressed = lzwCompress(scaled);
     for (let offset = 0; offset < compressed.length; offset += 255) {
       const len = Math.min(255, compressed.length - offset);
       chunks.push(Buffer.from([len]));
       chunks.push(Buffer.from(compressed.slice(offset, offset + len)));
     }
-    pushBytes(0x00); // block terminator
+    pushBytes(0x00);
   }
 
-  pushBytes(0x3b); // GIF trailer
+  pushBytes(0x3b);
   return Buffer.concat(chunks);
 }
 
-/**
- * Minimal RGBA PNG encoder using Node's built-in zlib (for still tea.png & previews).
- */
 function encodePNG(rgba, width, height) {
   const crcTable = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -1043,8 +1144,8 @@ function encodePNG(rgba, width, height) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 6; // RGBA
+  ihdr[8] = 8;
+  ihdr[9] = 6;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -1052,7 +1153,7 @@ function encodePNG(rgba, width, height) {
   const raw = Buffer.alloc(height * (1 + width * 4));
   for (let y = 0; y < height; y++) {
     const rowStart = y * (1 + width * 4);
-    raw[rowStart] = 0; // filter None
+    raw[rowStart] = 0;
     rgba.copy(raw, rowStart + 1, y * width * 4, (y + 1) * width * 4);
   }
 
@@ -1102,60 +1203,41 @@ async function main() {
   }
 
   const cultivar = pickCultivar(stats.topLanguages);
-  const hasGoldenSheen = stats.currentStreak >= 7 || stats.longestStreak >= 14;
-  const palette = buildPalette(cultivar, hasGoldenSheen);
-
-  const outW = LOGICAL_SIZE * SCALE;
-  const outH = LOGICAL_SIZE * SCALE;
-  const scaledFrames = [];
-
-  for (let f = 0; f < FRAMES; f++) {
-    const logical = renderFrame(f, stats);
-    scaledFrames.push(upscaleBuffer(logical, LOGICAL_SIZE, LOGICAL_SIZE, SCALE));
-  }
+  const palette = buildPalette(cultivar);
+  const { frames, gap1Sec, gap2Sec, totalSec } = buildTimeline(stats);
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
-  const gifBuf = encodeGIF(scaledFrames, outW, outH, palette, FRAME_DELAY_CS);
+  const gifBuf = encodeAnimatedGIF(frames, LOGICAL_SIZE, SCALE, palette);
   fs.writeFileSync(path.join(OUT_DIR, "tea.gif"), gifBuf);
 
-  // Save representative still PNG (frame 21: mid-ripple)
-  const stillRgba = indexedToRGBA(scaledFrames[21], outW, outH, palette, null);
-  const pngBuf = encodePNG(stillRgba, outW, outH);
+  // Representative mid-ripple still frame
+  const dropStartIdx = frames.findIndex((f) => f.isDrop);
+  const stillIdx = Math.min(frames.length - 1, Math.max(0, dropStartIdx + 19));
+  const outW = LOGICAL_SIZE * SCALE;
+  const outH = LOGICAL_SIZE * SCALE;
+  const stillScaled = upscaleRect(
+    frames[stillIdx].logical,
+    LOGICAL_SIZE,
+    0,
+    0,
+    LOGICAL_SIZE,
+    LOGICAL_SIZE,
+    SCALE
+  );
+  const pngBuf = encodePNG(
+    indexedToRGBA(stillScaled, outW, outH, palette, null),
+    outW,
+    outH
+  );
   fs.writeFileSync(path.join(OUT_DIR, "tea.png"), pngBuf);
 
-  // Optional visual contact sheet when PREVIEW_SHEET=1 (for local inspection on dark & light bgs)
-  if (process.env.PREVIEW_SHEET === "1") {
-    const sampleFrames = [10, 17, 22, 31]; // falling, splash, mid-ripple, outer-ripple
-    const cols = sampleFrames.length;
-    const sheetW = outW * cols;
-    const sheetH = outH * 2;
-    const sheet = Buffer.alloc(sheetW * sheetH * 4);
-    const bgs = [
-      [13, 17, 23], // GitHub dark (#0d1117)
-      [255, 255, 255], // GitHub light (#ffffff)
-    ];
-
-    for (let row = 0; row < 2; row++) {
-      for (let col = 0; col < cols; col++) {
-        const rgba = indexedToRGBA(scaledFrames[sampleFrames[col]], outW, outH, palette, bgs[row]);
-        for (let y = 0; y < outH; y++) {
-          const dstY = row * outH + y;
-          rgba.copy(
-            sheet,
-            (dstY * sheetW + col * outW) * 4,
-            y * outW * 4,
-            (y + 1) * outW * 4
-          );
-        }
-      }
-    }
-    fs.writeFileSync(path.join(OUT_DIR, "preview-sheet.png"), encodePNG(sheet, sheetW, sheetH));
-  }
-
-  const fillPct = Math.min(100, Math.round((stats.totalContributions / YEARLY_GOAL) * 100));
+  const fillPct = Math.min(
+    100,
+    Math.round((stats.totalContributions / YEARLY_GOAL) * 100)
+  );
   console.log(
-    `Generated git-tea (${cultivar}, ${fillPct}% full) in ${OUT_DIR}/ -> tea.gif (${(gifBuf.length / 1024).toFixed(1)} KB), tea.png (${(pngBuf.length / 1024).toFixed(1)} KB)`
+    `Generated git-tea (${cultivar}, ${fillPct}% full, ${frames.length} frames, ${totalSec.toFixed(1)}s loop, drops every ${gap1Sec}s / ${gap2Sec}s) -> tea.gif (${(gifBuf.length / 1024).toFixed(1)} KB), tea.png (${(pngBuf.length / 1024).toFixed(1)} KB)`
   );
 }
 
